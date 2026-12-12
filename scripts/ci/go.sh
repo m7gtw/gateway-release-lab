@@ -1,6 +1,6 @@
 #!/bin/sh
 # Jobs that run the product's Go tests. The first argument names the round:
-#   unit [--coverage DIR]   every package without a database (a test that
+#   unit [--coverage DIR | --shard K/N]   every package without a database (a test that
 #                           needs a service skips here and runs in postgres)
 #   postgres K/N            the gateway package, the Enterprise modules that
 #                           drive a gateway, the store's money-path invariants
@@ -33,18 +33,23 @@ esac
 ci_console
 case "$round" in
 unit)
-  if [ "${1:-}" = --coverage ]; then
+  case "$#:${1:-}" in
+  0:|2:--shard) ;;
+  2:--coverage)
     GATEWAY_GO_COVERAGE_DIR=${2:?--coverage DIR}
     export GATEWAY_GO_COVERAGE_DIR
-  fi
-  python3 scripts/go-test-shards.py --deny-network
+    shift 2
+    ;;
+  *) echo "expected --coverage DIR or --shard K/N" >&2; exit 2 ;;
+  esac
+  sh scripts/go-test-shards.sh --deny-network "$@"
   ;;
 postgres)
   python3 scripts/with-test-services.py --shutdown-grace-seconds 4 --cleanup-timeout-seconds 10 -- \
     python3 scripts/gateway-postgres-tests.py --deny-network --shard "${1:?postgres K/N}"
   ;;
 race)
-  python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m --shard "${1:?race K/N}"
+  sh scripts/go-test-shards.sh --deny-network --race --count=1 --timeout=60m --shard "${1:?race K/N}"
   ;;
 race-critical)
   # Prove each selected invariant still exists before running it under race
@@ -62,7 +67,7 @@ race-changed)
   trap 'rm -f "$plan" "$graph"' EXIT
   go list -race -f '{{.ImportPath}} {{join .Imports " "}} {{join .TestImports " "}} {{join .XTestImports " "}}' ./... > "$graph"
   go run ./scripts/ci-changes --race-graph "$graph" --packages "$@" > "$plan"
-  python3 scripts/go-test-shards.py --deny-network --race --count=1 --timeout=60m --plan "$plan"
+  sh scripts/go-test-shards.sh --deny-network --race --count=1 --timeout=60m --plan "$plan"
   ;;
 fuzz)
   python3 scripts/fuzz-targets.py --fuzztime 20s --shard "${1:?fuzz K/N}"

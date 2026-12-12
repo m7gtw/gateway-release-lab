@@ -295,7 +295,11 @@ class PublicWorkflows(unittest.TestCase):
                 self.assertTrue(found)
                 for job, block in found.items():
                     repo = "m7gtw/gateway-release-lab" if name == "codeql.yml" else "m7gtw/gateway"
-                    self.assertIn("    if: ${{ github.repository == '" + repo + "' }}", block, f"{name}: {job}")
+                    condition = "github.repository == '" + repo + "'"
+                    if (name, job) == ("codeql.yml", "analyze"):
+                        condition = ("!cancelled() && " + condition + " && (needs.scope.result != 'success' || "
+                                     "needs.scope.outputs.go != 'false' || needs.scope.outputs.js != 'false')")
+                    self.assertIn("    if: ${{ " + condition + " }}", block, f"{name}: {job}")
 
     def test_only_the_release_jobs_hold_contents_write(self):
         for name in PUBLIC_ONLY:
@@ -308,6 +312,21 @@ class PublicWorkflows(unittest.TestCase):
         self.assertEqual(writers, ["release-page"])
         self.assertIn("needs: [version, publish]", release["release-page"])
         self.assertIn("release-image.py version --tag", release["version"])
+        version, evidence = release["version"], release["evidence"]
+        self.assertNotIn("needs: version", evidence)
+        for job in (version, evidence):
+            self.assertIn("github.repository == 'm7gtw/gateway-release-lab' && github.ref_name == 'v0.1.7'", job)
+            self.assertIn("fetch-depth: 0", job)
+        self.assertLess(version.index("&check-tag-ancestry"), version.index("actions/setup-go"))
+        self.assertLess(evidence.index("*check-tag-ancestry"), evidence.index("check-integrated-ci candidate"))
+        self.assertIn('git merge-base --is-ancestor HEAD refs/remotes/origin/main', version)
+        self.assertIn('"${TAG#v}"', evidence)
+        self.assertIn("go run ./scripts/check-integrated-ci", version)
+        publish = release["publish"]
+        self.assertLess(publish.index("go run ./scripts/check-integrated-ci"), publish.index("Registry login"))
+        self.assertIn("steps.ancestry.outputs.branches", publish)
+        self.assertLess(publish.index("*check-tag-ancestry"), publish.index("go run ./scripts/check-integrated-ci"))
+
         self.assertIn("github-release.py create --tag", release["release-page"])
 
     def test_dependency_review_mirrors_the_license_policy(self):
