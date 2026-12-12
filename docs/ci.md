@@ -49,8 +49,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Race | `scripts/ci/go.sh race-critical` at delivery and `race K/12` nightly | the tests under the race detector, with every service | `race` | not yet measured in this form ([budget](#time-budget)), 20 |
 | Fuzz 1/2, 2/2 | `scripts/ci/go.sh fuzz K/2` | every fuzz target for 20 seconds | extended regression | 8.5 to 11, 20 |
 | Guards 1, 2 | `scripts/ci/go.sh guards N` | go vet, allocation guards, official SDKs; load profile, packages | `go` | 4.5 to 8.5 each, 15 |
-| Dynamic scan 1 to 3 | `scripts/ci/dast.sh N` | OWASP ZAP against a running gateway, one pass each | `go` | 7 to 11 each, 15 |
-| Dynamic scan floors | `scripts/ci/dast.sh judge` | each profile's floors over its two passes | `go` | under 1, 5 |
+| Lab passive HTTP response headers | `scripts/ci/passive-headers.sh` | security headers on four normal gateway responses | `go` | 15 minute limit |
 | Browser console | `scripts/ci/browser.sh console K/N` (3 delivery, 12 extended) | the console in a real browser | `console` | not yet measured in this form, 20 |
 | Browser site | `scripts/ci/browser.sh site K/N` (1 prose, 2 delivery, 6 extended) | m7gtw.com as built, in Chromium and WebKit | `site` | not yet measured in this form, 20 |
 | Site build | `scripts/build-site.sh` | the build the deploy runs | `site` | 1, 15 |
@@ -66,7 +65,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 
 | Area | Selected by a change under | Jobs |
 | --- | --- | --- |
-| `go` | `internal/`, `cmd/`, `ee/`, `api/`, `config/`, `extensions/`, `deploy/`, `clients/`, `web/*.go` | Go tests, PostgreSQL tests, Guards, Dynamic scan |
+| `go` | `internal/`, `cmd/`, `ee/`, `api/`, `config/`, `extensions/`, `deploy/`, `clients/`, `web/*.go` | Go tests, PostgreSQL tests, Guards, Lab passive HTTP response headers |
 | `race` | a Go file: of the gateway package, or of more than five packages, the whole round in twelve parts; else only the changed packages | Race |
 | `fuzz` | whatever selects the whole race round (the fuzz targets live in the gateway package) | Fuzz |
 | `console` | `web/` (not its Go files or the site's specs), `design-tokens/` | Browser console |
