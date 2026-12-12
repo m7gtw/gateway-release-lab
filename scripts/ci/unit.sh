@@ -48,6 +48,7 @@ scripts)
   python3 scripts/test_publish_release_image.py
   GATEWAY_TEST_CHART_REGISTRY=1 go test -count=1 ./scripts/publish-release-chart
   python3 scripts/test_github_release.py
+  go test -count=1 ./scripts/github-release
   python3 scripts/test_release_assets.py
   python3 scripts/test_edition_build.py
   python3 scripts/test_inspect_image.py

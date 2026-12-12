@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -46,7 +47,7 @@ class Script(unittest.TestCase):
         self.log = self.work / "cosign.log"
         cosign = bin_ / "cosign"
         # One line per call: the arguments, separated by a unit separator.
-        cosign.write_text('#!/bin/sh\nprintf "%s\\037" "$@" >> "$COSIGN_LOG"\nprintf "\\n" >> "$COSIGN_LOG"\n')
+        cosign.write_text('#!/bin/sh\nline=$(printf "%s\\037" "$@"); printf "%s\\n" "$line" >> "$COSIGN_LOG"\n')
         cosign.chmod(0o755)
         python = Path(os.sys.executable).parent
         # The digests the scan jobs stated for the two SBOMs.
@@ -74,20 +75,19 @@ class Script(unittest.TestCase):
         self.assertEqual(calls[1], ["sign", "--yes", "--signing-config", config, "--recursive",
                                     "-a", "org.opencontainers.image.version=0.0.1",
                                     "-a", f"org.opencontainers.image.revision={REVISION}", f"{REPOSITORY}@{INDEX}"])
-        self.assertEqual(calls[2:4], [
-            ["attest", "--yes", "--signing-config", config, "--type", "cyclonedx", "--predicate",
-             str(self.work / f"sbom/sbom-linux-{arch}.cdx.json"),
-             f"{REPOSITORY}@{digest}"] for arch, digest in (("amd64", AMD64), ("arm64", ARM64))])
-        self.assertFalse(Path(config).exists(), "the signing configuration is removed")
-        verifies = calls[4:]
-        self.assertEqual(len(verifies), 5)
         pinned = ["--certificate-identity", IDENTITY, "--certificate-oidc-issuer", ISSUER]
-        for call, digest in zip(verifies[:3], (INDEX, AMD64, ARM64)):
-            self.assertEqual(call, ["verify", "-a", "org.opencontainers.image.version=0.0.1",
-                                    "-a", f"org.opencontainers.image.revision={REVISION}",
-                                    f"{REPOSITORY}@{digest}", *pinned])
-        for call, digest in zip(verifies[3:], (AMD64, ARM64)):
-            self.assertEqual(call, ["verify-attestation", "--type", "cyclonedx", f"{REPOSITORY}@{digest}", *pinned])
+        expected = []
+        for arch, digest in (("amd64", AMD64), ("arm64", ARM64)):
+            attest = ["attest", "--yes", "--signing-config", config, "--type", "cyclonedx", "--predicate",
+                      str(self.work / f"sbom/sbom-linux-{arch}.cdx.json"), f"{REPOSITORY}@{digest}"]
+            verify = ["verify-attestation", "--type", "cyclonedx", f"{REPOSITORY}@{digest}", *pinned]
+            self.assertLess(calls.index(attest), calls.index(verify))
+            expected.extend((attest, verify))
+        for digest in (INDEX, AMD64, ARM64):
+            expected.append(["verify", "-a", "org.opencontainers.image.version=0.0.1",
+                             "-a", f"org.opencontainers.image.revision={REVISION}", f"{REPOSITORY}@{digest}", *pinned])
+        self.assertCountEqual([tuple(call) for call in calls[2:]], [tuple(call) for call in expected])
+        self.assertFalse(Path(config).exists(), "the signing configuration is removed")
         # Nothing is ever addressed by tag, and no key is involved.
         for call in calls:
             self.assertFalse(any(arg.startswith(REPOSITORY + ":") for arg in call), call)
@@ -122,7 +122,7 @@ class Script(unittest.TestCase):
         # The first two signatures fail, as a transparency log answering 500 does.
         count = self.work / "count"
         cosign = self.work / "bin/cosign"
-        cosign.write_text('#!/bin/sh\nprintf "%s\\037" "$@" >> "$COSIGN_LOG"\nprintf "\\n" >> "$COSIGN_LOG"\n'
+        cosign.write_text('#!/bin/sh\nline=$(printf "%s\\037" "$@"); printf "%s\\n" "$line" >> "$COSIGN_LOG"\n'
                           f'if [ "$1" = sign ]; then n=$(cat {count} 2>/dev/null || echo 0); n=$((n + 1)); echo $n > {count}; '
                           '[ $n -le 2 ] && exit 1; fi\nexit 0\n')
         result = self.run_script(CERTIFICATE_IDENTITY=IDENTITY)
@@ -132,7 +132,7 @@ class Script(unittest.TestCase):
 
     def test_a_write_that_keeps_failing_gives_up_after_the_attempts(self):
         cosign = self.work / "bin/cosign"
-        cosign.write_text('#!/bin/sh\nprintf "%s\\037" "$@" >> "$COSIGN_LOG"\nprintf "\\n" >> "$COSIGN_LOG"\n'
+        cosign.write_text('#!/bin/sh\nline=$(printf "%s\\037" "$@"); printf "%s\\n" "$line" >> "$COSIGN_LOG"\n'
                           '[ "$1" = sign ] && exit 7\nexit 0\n')
         result = self.run_script(CERTIFICATE_IDENTITY=IDENTITY, SIGN_ATTEMPTS="3")
         self.assertEqual(result.returncode, 7)
@@ -145,6 +145,17 @@ class Script(unittest.TestCase):
                 result = self.run_script(CERTIFICATE_IDENTITY=IDENTITY, SIGN_ATTEMPTS=bad)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("SIGN_ATTEMPTS", result.stderr)
+
+    def test_a_failed_platform_fails_even_if_its_sibling_verifies(self):
+        cosign = self.work / "bin/cosign"
+        cosign.write_text('#!/bin/sh\n[ "$1" = verify-attestation ] || exit 0\n'
+                          'case "$*" in *"$FAULT"*) exit 1;; esac\n'
+                          'printf "%s" "$*" > "$HOME/verified"\n')
+        for fault, other in ((AMD64, ARM64), (ARM64, AMD64)):
+            with self.subTest(fault=fault):
+                result = self.run_script(CERTIFICATE_IDENTITY=IDENTITY, FAULT=fault)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(other, (self.work / "verified").read_text())
 
     def test_a_failed_verification_fails_the_script(self):
         cosign = self.work / "bin/cosign"
@@ -170,6 +181,28 @@ class Workflow(unittest.TestCase):
             for permission in ("id-token: write", "attestations: write"):
                 self.assertEqual(permission in job, name == "publish", (name, permission))
 
+    def test_combined_signing_waits_and_propagates_either_failure(self):
+        steps = re.split(r"(?m)^      - ", self.jobs["publish"])
+        step = next(s for s in steps if "name: Sign the verified image and release files" in s)
+        command = textwrap.dedent(step.split("run: |", 1)[1])
+        for fault in ("neither", "image", "assets"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                (root / "scripts").mkdir()
+                for signer in ("image", "assets"):
+                    path = root / f"scripts/sign-release-{signer}.sh"
+                    path.write_text(f'#!/bin/sh\n[ "$FAULT" != "{signer}" ] || exit 9\n'
+                                    f'touch "$RUNNER_TEMP/{signer}-finished"\n')
+                    path.chmod(0o700)
+                result = subprocess.run(["bash", "-eu", "-o", "pipefail", "-c", command], cwd=root,
+                                        env={"PATH": "/usr/bin:/bin", "RUNNER_TEMP": temp, "FAULT": fault,
+                                             "REPOSITORY": REPOSITORY, "VERSION": "0.0.1", "GITHUB_SHA": REVISION,
+                                             "FINAL_SUMS_SHA256": "1"*64},
+                                        capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode == 0, fault == "neither", result.stderr)
+                for signer in ("image", "assets"):
+                    self.assertEqual((root / f"{signer}-finished").exists(), signer != fault)
+
     def test_every_signing_step_is_behind_the_switch(self):
         publish = self.jobs["publish"]
         steps = re.split(r"(?m)^      - ", publish)[1:]
@@ -184,7 +217,7 @@ class Workflow(unittest.TestCase):
         # scan's SBOMs are downloaded before the push, for the release files
         # too, so that step is no longer one of them.
         self.assertEqual(len(gated), 7)
-        self.assertTrue(any("pattern: release-scan-*" in step for step in steps[:push]))
+        self.assertTrue(any("release-scan-linux-amd64,release-scan-linux-arm64" in step for step in steps[:push]))
         # A step runs behind the switch, or only after a gated try failed: a
         # skipped try has no failed outcome, so a retry never runs unswitched.
         ran = set()

@@ -116,6 +116,7 @@ release | scripts/*release*.sh
 release | scripts/*release*.py
 release | scripts/check-release-version/**
 release | scripts/publish-release-chart/**
+release | scripts/github-release/**
 release | scripts/backport.sh
 release | scripts/install-ci-tools/main.go
 release | scripts/ci-tools.lock.json
