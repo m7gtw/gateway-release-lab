@@ -559,7 +559,7 @@ function WidgetEditor({
             type="button"
             className="icon-button"
             aria-label="Close"
-            title="Close"
+            title="Close widget editor"
             onClick={onClose}
           >
             <X size={18} />
