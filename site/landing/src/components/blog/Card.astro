@@ -24,6 +24,6 @@ const day = post.data.date.toISOString().slice(0, 10);
     <h2 class="b-card-t">{post.data.title}</h2>
     <p class="b-card-d">{post.data.description}</p>
     <p class="b-card-tags">{post.data.tags.map((tag) => TAGS[tag]).join(" · ")}</p>
-    <svg class="b-card-arrow" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"></path></svg>
+    <svg class="b-card-arrow" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 17 17 7M8 7h9v9"></path></svg>
   </a>
 </li>

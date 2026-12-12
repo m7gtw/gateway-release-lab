@@ -26,7 +26,19 @@ find_run(){
     select(.total_count==(.workflow_runs|length))|[.workflow_runs[]|select(.repository.full_name==$repo and .head_repository.full_name==$repo and .event==$event and .path==$p and .head_sha==$sha and .head_branch==$branch)]|max_by(.id)|select(.status=="completed" and .conclusion=="success" and .run_attempt==1)|.id|select(.>0)'
 }
 promotion=$(find_run release.yml push "$tag")
-ci=$(find_run ci.yml pull_request candidate-0.1.8-full)
+# A corrected candidate can come from another branch. Prove its exact
+# parent, integrated PR, required CI jobs and the source of its build record.
+source_parent=$(git show -s --format=%P "$source_sha")
+[[ "$source_parent" =~ ^[0-9a-f]{40}$ ]]
+candidate_run() {
+  GOWORK=off GOTOOLCHAIN=local go run -mod=readonly ./scripts/check-integrated-ci \
+    --candidate-base "$source_parent" --repository "$repo" --sha "$source_sha" --branches main
+}
+ci=$(candidate_run)
+[[ "$ci" =~ ^[1-9][0-9]*$ ]]
+read_api "actions/runs/$ci/artifacts?per_page=100" | jq -e --argjson ci "$ci" --arg sha "$source_sha" '
+  select(.total_count==(.artifacts|length)) | [.artifacts[]|select(.name=="release-build-record")] |
+  length==1 and (.[0]|.id>0 and .expired==false and .size_in_bytes>0 and (.digest|test("^sha256:[0-9a-f]{64}$")) and .workflow_run.id==$ci and .workflow_run.head_sha==$sha)' > /dev/null
 read_api "actions/runs/$promotion/artifacts?per_page=100" > "$out/artifacts.json"
 IFS=$'\t' read -r artifact hash < <(jq -er --argjson id "$promotion" --arg sha "$source_sha" '
  select(.total_count==(.artifacts|length))|[.artifacts[]|select(.name=="release-record")]|select(length==1)|.[0]|
@@ -102,6 +114,6 @@ if [[ "$mode" == verify ]]; then
     git show "$head:$path" | cmp - "$out/${pair#*:}"
   done
 fi
-[[ "$(find_run release.yml push "$tag")" == "$promotion" ]]
+[[ "$(candidate_run)" == "$ci" && "$(find_run release.yml push "$tag")" == "$promotion" ]]
 [[ "$(read_api "git/ref/tags/$tag" | jq -er '.object.sha')" == "$source_sha" ]]
 jq -n --arg repo "$repo" --arg t "$tag" --arg source "$source_sha" --argjson release "$promotion" --argjson ci "$ci" --argjson artifact "$artifact" --arg hash "$hash" '{repository:$repo,tag:$t,source_sha:$source,release_run_id:$release,candidate_ci_id:$ci,record_artifact_id:$artifact,record_artifact_digest:$hash}' > "$out/receipt.json"
