@@ -4,6 +4,19 @@ What each published version shipped: the image digests, the chart version, the d
 
 From the release after 0.0.1, each release also attaches the gateway as one executable for Linux, macOS and Windows (amd64 and arm64) to its GitHub page, with `SHA256SUMS`, keyless signatures and build provenance: see [install from a release binary](https://m7gtw.com/docs/start/install-binary/).
 
+## 0.1.8 (2026-12-12)
+
+The staging rehearsal publishes the multi-platform image, chart and sixteen release files from the same source commit.
+
+- **Tag and source** — v0.1.8 on commit `b0465d827887ef9b54c0135bc6fcda35d2dadacc`
+- **Image** — `ghcr.io/m7gtw/gateway-release-lab/gateway:0.1.8@sha256:c88722e421e4bc0664633816b5964f1cc1fd360c1a4f718f263bf2bb7294107f`
+- **linux/amd64** — `sha256:61974540b252660af0274cc6bd04962f529d801821fd56064109e99ec931f808`
+- **linux/arm64** — `sha256:27d520d82daf740c64d49b886085b5194244d63e7a5e93a8d58694c8585f3408`
+- **Helm chart** — `oci://ghcr.io/m7gtw/gateway-release-lab/charts/gateway:0.1.8` (digest `sha256:93dc903b42f5bbda0f332eb3c989799ae6b5eb87bb6fea46832be5f097fb069d`)
+- **Signature** — `https://github.com/m7gtw/gateway-release-lab/.github/workflows/release.yml@refs/tags/v0.1.8`, issuer `https://token.actions.githubusercontent.com`
+- **Release files** — [GitHub release](https://github.com/m7gtw/gateway-release-lab/releases/tag/v0.1.8), SHA256SUMS SHA-256 `b7b72255c9ae0014d768e238f90a449b409575b49fd4a2f6c8fb40ed251ebc30`
+- **Runs** — [Candidate CI](https://github.com/m7gtw/gateway-release-lab/actions/runs/49039585707) and [promotion](https://github.com/m7gtw/gateway-release-lab/actions/runs/49041556299)
+
 ## 0.1.5 (2026-12-12)
 
 Upgrade from 0.1.4 (or an earlier 0.1.x) by changing the image tag (or the chart version) to `0.1.5`: the gateway applies migration 440, which adds one column, at start. Read the **Breaking** entry of the [change log](CHANGELOG.md#015---2026-12-12) first: the `secret_key` guardrail detector finds more kinds of secret, so a `block` guardrail that lists it refuses requests it used to pass; list the secret rules by name to keep the narrower set.
