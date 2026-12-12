@@ -27,7 +27,7 @@ concurrency:
 jobs:
   analyze:
     name: CodeQL (${{ matrix.language }})
-    if: ${{ github.repository == 'm7gtw/gateway' }}
+    if: ${{ github.repository == 'm7gtw/gateway-release-lab' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:

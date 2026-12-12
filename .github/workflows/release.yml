@@ -65,7 +65,7 @@ jobs:
     # signature name source anyone can inspect. A tag pushed anywhere else
     # (the private development repository) publishes nothing: every later
     # job needs this one.
-    if: ${{ github.repository == 'm7gtw/gateway' }}
+    if: ${{ github.repository == 'm7gtw/gateway-release-lab' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -170,7 +170,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       INDEX_DIGEST: ${{ needs.evidence.outputs.index-digest }}
       SUMS_SHA256: ${{ needs.evidence.outputs.sums-sha256 }}
-      REPOSITORY: ghcr.io/${{ github.repository_owner }}/gateway
+      REPOSITORY: ghcr.io/m7gtw/gateway-release-lab/gateway
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -375,13 +375,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
-          OWNER: ${{ github.repository_owner }}
+          OWNER: m7gtw/gateway-release-lab
         run: |
           printf '%s' "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
           scripts/publish-release-chart.sh "$OWNER" "$VERSION" "$RUNNER_TEMP/chart"
       - name: Record the chart's digest
         env:
-          OWNER: ${{ github.repository_owner }}
+          OWNER: m7gtw/gateway-release-lab
         run: |
           owner=${OWNER,,}
           digest=$(crane digest "ghcr.io/$owner/charts/gateway:$VERSION")

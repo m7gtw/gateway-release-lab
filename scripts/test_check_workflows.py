@@ -294,7 +294,8 @@ class PublicWorkflows(unittest.TestCase):
                 found = jobs(text)
                 self.assertTrue(found)
                 for job, block in found.items():
-                    self.assertIn("    if: ${{ github.repository == 'm7gtw/gateway' }}", block, f"{name}: {job}")
+                    repo = "m7gtw/gateway-release-lab" if name == "codeql.yml" else "m7gtw/gateway"
+                    self.assertIn("    if: ${{ github.repository == '" + repo + "' }}", block, f"{name}: {job}")
 
     def test_only_the_release_jobs_hold_contents_write(self):
         for name in PUBLIC_ONLY:
