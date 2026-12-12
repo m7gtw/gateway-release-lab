@@ -105,6 +105,7 @@ workflows | .github/CODEOWNERS
 workflows | .zizmor-exceptions.yaml
 workflows | scripts/check-workflows.py
 workflows | .github/actions/**
+workflows | scripts/staging-console-http.sh
 workflows | scripts/ci/**
 workflows | scripts/ci-changes/**
 workflows | scripts/integration-pipeline.py
@@ -116,6 +117,7 @@ release | scripts/*release*.sh
 release | scripts/*release*.py
 release | scripts/check-release-version/**
 release | scripts/publish-release-chart/**
+release | scripts/github-release/**
 release | scripts/backport.sh
 release | scripts/install-ci-tools/main.go
 release | scripts/ci-tools.lock.json

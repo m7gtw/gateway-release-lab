@@ -315,7 +315,7 @@ class PublicWorkflows(unittest.TestCase):
         version, evidence = release["version"], release["evidence"]
         self.assertNotIn("needs: version", evidence)
         for job in (version, evidence):
-            self.assertIn("github.repository == 'm7gtw/gateway-release-lab' && github.ref_name == 'v0.1.7'", job)
+            self.assertIn("github.repository == 'm7gtw/gateway-release-lab' && (github.ref == 'refs/tags/v0.1.7' || github.ref == 'refs/tags/v0.1.8')", job)
             self.assertIn("fetch-depth: 0", job)
         self.assertLess(version.index("&check-tag-ancestry"), version.index("actions/setup-go"))
         self.assertLess(evidence.index("*check-tag-ancestry"), evidence.index("check-integrated-ci candidate"))
@@ -327,7 +327,7 @@ class PublicWorkflows(unittest.TestCase):
         self.assertIn("steps.ancestry.outputs.branches", publish)
         self.assertLess(publish.index("*check-tag-ancestry"), publish.index("go run ./scripts/check-integrated-ci"))
 
-        self.assertIn("github-release.py create --tag", release["release-page"])
+        self.assertIn('go run ./scripts/github-release create --resume-verified --tag "$TAG" --commit "$GITHUB_SHA"', release["release-page"])
 
     def test_dependency_review_mirrors_the_license_policy(self):
         licenses = load("check_licenses", "check-licenses.py")
