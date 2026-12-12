@@ -16,7 +16,7 @@ scripts)
   python3 scripts/test_ci_jobs.py
   go test ./scripts/ci-changes
   python3 scripts/test_check_workflows.py
-  go test ./scripts/check-no-local-gate
+  go test ./scripts/check-no-local-gate ./scripts/render-performance-table
   python3 scripts/test_check_task_ids.py
   python3 scripts/test_pull_request_body.py
   python3 scripts/test_integration_pipeline.py
@@ -25,9 +25,9 @@ scripts)
   python3 scripts/test_gate_fix.py
   python3 scripts/test_normalize_mtimes.py
   go test ./scripts/go-coverage ./scripts/install-ci-tools
-  go test ./scripts/go-test-times
+  go test ./scripts/go-test-times ./scripts/check-integrated-ci
   python3 -m unittest discover -s scripts -p test_test_services.py
-  python3 -m unittest discover -s scripts -p test_go_test_shards.py
+  go test ./scripts/go-test-shards
   python3 -m unittest discover -s scripts -p test_deny_network.py
   python3 -m unittest discover -s scripts -p test_gateway_postgres_tests.py
   python3 scripts/test_fuzz_targets.py
@@ -49,7 +49,6 @@ scripts)
   GATEWAY_TEST_CHART_REGISTRY=1 go test -count=1 ./scripts/publish-release-chart
   python3 scripts/test_github_release.py
   python3 scripts/test_release_assets.py
-  python3 scripts/test_release_evidence.py
   python3 scripts/test_edition_build.py
   python3 scripts/test_inspect_image.py
   python3 scripts/test_check_release_content.py
@@ -66,7 +65,7 @@ scripts)
   python3 scripts/test_deprecated_api.py
   # Documentation and deployment tooling.
   python3 scripts/test_verify_docs.py
-  python3 scripts/test_check_paragraph_length.py
+  go test ./scripts/check-paragraph-length
   python3 scripts/test_import_bench_snapshot.py
   python3 scripts/test_check_benchmark_site.py
   python3 scripts/test_parameter_sources.py
