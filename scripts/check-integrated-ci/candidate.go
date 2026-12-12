@@ -44,6 +44,12 @@ func qualifiedPR(api query, repo, base, head, branch string) (int64, error) {
 }
 
 func integratedCandidate(api query, repo, base, head, branches string) (run, error) {
+	return integratedRange(api, repo, base, head, branches, "release")
+}
+
+const hygieneJob = "Secrets, commit and description rules, actionlint"
+
+func integratedRange(api query, repo, base, head, branches, scope string) (run, error) {
 	if !repositoryPattern.MatchString(repo) || !commitPattern.MatchString(head) || !commitPattern.MatchString(base) || head == base {
 		return run{}, errors.New("invalid candidate range")
 	}
@@ -72,12 +78,38 @@ func integratedCandidate(api query, repo, base, head, branches string) (run, err
 		return run{}, errors.New("no merged pull request for the exact commit")
 	}
 	marker := fmt.Sprintf("Qualified changes for PR %d on %s at %s", pr.Number, base, head)
-	return candidateEvidence(api, repo, head, pr.Head.Ref, marker)
+	var jobs, receipts []string
+	if scope == "release" {
+		jobs = strings.Split(strings.TrimSpace(jobInventory), "\n")
+		receipts = []string{"Confirm the full release candidate", marker}
+	} else {
+		if branches != "main" {
+			return run{}, errors.New("surface reuse requires main")
+		}
+		jobs = []string{"CI", "What the change can affect", privateJob, "Dependency review", "Semgrep", hygieneJob}
+		switch scope {
+		case "docs", "record":
+			jobs = append(jobs, "Site build", "Browser site 1/1")
+		case "landing":
+			jobs = append(jobs, "Site build", "Browser site 1/2", "Browser site 2/2", "Unit web", "Security scan 1/2", "Security scan 2/2")
+		case "backend":
+			jobs = append(jobs, "Go tests 1/3", "Go tests 2/3", "Go tests 3/3", "PostgreSQL tests 1/3", "PostgreSQL tests 2/3", "PostgreSQL tests 3/3", "Guards 1", "Guards 2", "Race critical", "Release build", "Security scan 1/2", "Security scan 2/2")
+		case "console":
+			jobs = append(jobs, "Unit console", "Browser console 1/3", "Browser console 2/3", "Browser console 3/3", "Security scan 1/2", "Security scan 2/2", "Release build")
+		default:
+			return run{}, errors.New("unknown surface")
+		}
+		receipts = []string{"Every job passed or was not selected", "Verify the members of each selected matrix", "Record and enforce the delivery time budget", fmt.Sprintf("Qualified surface for PR %d on %s at %s", pr.Number, base, head)}
+		if scope == "record" {
+			receipts = append(receipts, fmt.Sprintf("Verified signed record for PR %d on %s at %s", pr.Number, base, head))
+		}
+	}
+	return candidateEvidence(api, repo, head, pr.Head.Ref, jobs, receipts)
 }
 
 // candidateEvidence selects the newest candidate for this exact source. The
 // branch restriction and base receipt are needed when reusing a PR after merge.
-func candidateEvidence(api query, repo, head, branch, baseReceipt string) (run, error) {
+func candidateEvidence(api query, repo, head, branch string, requiredJobs, requiredSteps []string) (run, error) {
 	if !repositoryPattern.MatchString(repo) || !commitPattern.MatchString(head) {
 		return run{}, errors.New("invalid candidate repository or commit")
 	}
@@ -109,7 +141,7 @@ func candidateEvidence(api query, repo, head, branch, baseReceipt string) (run, 
 			}
 		}
 	}
-	for _, name := range strings.Split(strings.TrimSpace(jobInventory), "\n") {
+	for _, name := range requiredJobs {
 		if !latestJobs[name].passed() {
 			return run{}, fmt.Errorf("missing successful candidate job %q", name)
 		}
@@ -117,16 +149,11 @@ func candidateEvidence(api query, repo, head, branch, baseReceipt string) (run, 
 	if latestJobs["CI"].Attempt != latest.Attempt {
 		return run{}, errors.New("aggregate result is from an earlier attempt")
 	}
-	for _, required := range []string{"Confirm the full release candidate", baseReceipt} {
-		matches := 0
-		for _, step := range latestJobs["CI"].Steps {
-			if step.Name == required && step.passed() {
-				matches++
-			}
-		}
-		if matches != 1 {
-			return run{}, fmt.Errorf("missing candidate receipt %q", required)
-		}
+	if err := requireSteps(latestJobs[hygieneJob], []string{"Secret scan (history, index and working tree)", "actionlint"}); err != nil {
+		return run{}, err
+	}
+	if err := requireSteps(latestJobs["CI"], requiredSteps); err != nil {
+		return run{}, err
 	}
 	fresh, err := latestCandidate(api, prefix+"actions/workflows/ci.yml/runs?"+values.Encode(), repo, head, branch)
 	if err != nil {
@@ -136,6 +163,24 @@ func candidateEvidence(api query, repo, head, branch, baseReceipt string) (run, 
 		return run{}, errors.New("candidate run changed while reading its jobs")
 	}
 	return latest, nil
+}
+
+func requireSteps(job candidateJob, names []string) error {
+	for _, name := range names {
+		count := 0
+		for _, step := range job.Steps {
+			if step.Name == name {
+				if !step.passed() {
+					return fmt.Errorf("unsuccessful candidate step %q", name)
+				}
+				count++
+			}
+		}
+		if count != 1 {
+			return fmt.Errorf("missing or ambiguous candidate step %q", name)
+		}
+	}
+	return nil
 }
 
 func latestCandidate(api query, endpoint, repo, head, branch string) (run, error) {

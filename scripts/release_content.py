@@ -329,12 +329,16 @@ def feature_post(posts, slug):
 
 
 def release_link(version):
+    if version == "0.1.8":
+        return "https://github.com/m7gtw/gateway-release-lab/releases/tag/v0.1.8"
     return RELEASE_URL.format(version=version)
 
 
 def links_release(text, version):
     """True when the text links this version's release page, not a longer
     version's (v0.0.1 is not v0.0.10 nor v0.0.1-rc.1)."""
+    if version == "0.1.8":
+        return "](" + release_link(version) + ")" in text
     return re.search(re.escape(release_link(version)) + r"(?![0-9A-Za-z-]|\.[0-9])", text) is not None
 
 

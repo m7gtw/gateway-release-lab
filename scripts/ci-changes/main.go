@@ -75,6 +75,7 @@ func changed(root, base, head string) ([]string, error) {
 func run(root string, args []string, out, diag io.Writer) int {
 	opts := flag.NewFlagSet("ci-changes", flag.ContinueOnError)
 	opts.SetOutput(diag)
+	record := opts.Bool("verified-record", false, "select the site once the protected release record was reconstructed")
 	languages := opts.Bool("codeql", false, "select CodeQL languages for the changed paths")
 	allFiles := opts.Bool("all", false, "select every surface")
 	base := opts.String("base", "", "base commit")
@@ -153,6 +154,14 @@ func run(root string, args []string, out, diag io.Writer) int {
 		if err != nil {
 			fmt.Fprintln(diag, err)
 			return 1
+		}
+		if *record {
+			if *profile != "delivery" || !recordPaths(paths) {
+				fmt.Fprintln(diag, "release record does not have the verified inventory")
+				return 1
+			}
+			// The gate on the trusted base compared both policy files and the post byte-for-byte.
+			paths = []string{recordPost}
 		}
 		var unknown []string
 		s, unknown = selectPaths(paths, func(p string) bool { info, err := tree.Stat(p); return err == nil && info.IsDir() })

@@ -68,20 +68,21 @@ def publish_feature(root, post, version, date):
     return done
 
 
-def release_block(features):
+def release_block(features, version):
     lines = [HEADING, ""]
     if not features:
         lines.append(NONE)
+    origin = "" if version == "0.1.8" else "https://m7gtw.com"
     for post in features:
         title = post.front.get("title", post.slug)
-        lines.append(f"- [{title}](https://m7gtw.com/blog/{post.slug}/): {post.front.get('description', '').strip()}")
+        lines.append(f"- [{title}]({origin}/blog/{post.slug}/): {post.front.get('description', '').strip()}")
     return "\n".join(lines)
 
 
 def release_post(root, version, date, features):
     """'created', 'updated' or None."""
     path = root / rc.BLOG / "en" / f"{rc.release_slug(version)}.md"
-    block = release_block(features)
+    block = release_block(features, version)
     link = rc.release_link(version)
     if path.is_file():
         text = path.read_text(encoding="utf-8")

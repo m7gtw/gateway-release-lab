@@ -1,0 +1,100 @@
+name: Verify the qualified gateway on an isolated runner
+run-name: ${{ inputs.surface }} HTTP for PR ${{ inputs.lab_pr }} at ${{ inputs.lab_sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      surface:
+        description: Changed runtime surface
+        type: choice
+        options: [console, backend]
+        required: true
+      lab_sha:
+        description: Full SHA of the merged public console change
+        type: string
+        required: true
+      lab_pr:
+        description: Merged PR number
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: staging-console-${{ inputs.lab_sha }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    name: Verify the deployed gateway over HTTP
+    if: github.repository == 'm7gtw/gateway-release-lab' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read # Read the protected commit and its version.
+      actions: read # Read the immutable artifact of its successful candidate.
+      pull-requests: read # Verify the PR and its protected base.
+    services:
+      postgres:
+        image: postgres:16.15-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab
+        env:
+          POSTGRES_DB: gateway
+          POSTGRES_USER: gateway
+          POSTGRES_PASSWORD: disposable-fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Bind the executable to the integrated console qualification
+        id: source
+        env:
+          SURFACE: ${{ inputs.surface }}
+          SHA: ${{ inputs.lab_sha }}
+          PR: ${{ inputs.lab_pr }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ && "$PR" =~ ^[1-9][0-9]*$ && "$SHA" == "$GITHUB_SHA" ]]
+          repo=m7gtw/gateway-release-lab
+          base=$(git rev-parse "$SHA^")
+          [[ "$(git show -s --format=%P "$SHA")" == "$base" ]]
+          case "$SURFACE" in
+            backend) path=internal/gateway/server.go ;;
+            console) path=web/src/AboutPanel.tsx ;;
+            *) exit 1 ;;
+          esac
+          [[ "$(git diff --no-renames --name-only "$base" "$SHA")" == "$path" ]]
+          gh api "repos/$repo/pulls/$PR" | jq -e --arg sha "$SHA" --arg base "$base" --arg repo "$repo" '
+            .merged == true and .head.repo.full_name == $repo and .base.repo.full_name == $repo and
+            .base.ref == "main" and .head.sha == $sha and .base.sha == $base and .merge_commit_sha == $sha'
+          go run ./scripts/check-integrated-ci --repository "$repo" --branches main --sha "$SHA"
+          run=$(go run ./scripts/check-integrated-ci --repository "$repo" --branches main --sha "$SHA" --candidate-base "$base" --surface "$SURFACE")
+          [[ "$run" =~ ^[1-9][0-9]*$ ]]
+          artifact=$(gh api "repos/$repo/actions/runs/$run/artifacts?name=release-executables-linux" | jq -er --argjson run "$run" --arg sha "$SHA" '
+            [.artifacts[] | select(.name=="release-executables-linux" and .workflow_run.id==$run and .workflow_run.head_sha==$sha
+              and .expired==false and .size_in_bytes>0 and (.digest|test("^sha256:[0-9a-f]{64}$")))] | select(length==1) | .[0].id')
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "id=$artifact" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.source.outputs.id }}
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/executable
+          merge-multiple: true
+      - name: Verify the qualified gateway over HTTP
+        env:
+          SURFACE: ${{ inputs.surface }}
+          EXPECTED_SOURCE: ${{ inputs.lab_sha }}
+          EXPECTED_PR: ${{ inputs.lab_pr }}
+          EXPECTED_RUN: ${{ steps.source.outputs.run }}
+          DATABASE_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: bash scripts/staging-console-http.sh

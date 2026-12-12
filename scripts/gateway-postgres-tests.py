@@ -55,28 +55,7 @@ MODULE_PACKAGES = ["./ee/sso", "./ee/evals", "./ee/topicsapi", "./ee/auditchain"
                    "./ee/promptdelegations", "./ee/promptlabels", "./ee/requestreplay", "./ee/routeexperiments",
                    "./ee/scim", "./ee/teamconsole"]
 MONEY_PACKAGE = "./internal/store"
-MONEY_TESTS = (
-    "TestQuotaLedgerConservedUnderRandomOperationsPostgres",
-    "TestQuotaLedgerDriftIsDetectedPostgres",
-    "TestQuotaLedgerCountsAChargeAfterAManualReleasePostgres",
-    "TestModelPartsSurviveTheMeasurementProofPostgres",
-    "TestMoneyReportsCountEveryValuationStatePostgres",
-    "TestQuotaHierarchyConcurrentChildrenPostgres",
-    "TestQuotaSettleTwicePostgres",
-    "TestQuotaBackfillOffPeriodPostgres",
-    "TestCustomerCeilingsConcurrentPostgres",
-    "TestUsageRecordRetryIsIdempotentPostgres",
-    # The deferred writer retries execution audit records as it does usage.
-    "TestExtensionExecutionRecordRetryIsIdempotentPostgres",
-    "TestUsageWriteWideProducerAndNonfinitePostgres",
-    "TestTokenCoverageNeverAboveAllCallsPostgres",
-    "TestUsagePromptTokensSameOnEveryRoutePostgres",
-    # The key lifecycle's model test, its regression for a retired prepared
-    # credential, and the seed overrides it shares with the quota model test.
-    "TestKeyLifecycleUnderRandomOperationsPostgres",
-    "TestRetiredPreparedCredentialNeverActivatesPostgres",
-    "TestPropertySeedOverrides",
-)
+MONEY_TESTS = tuple((ROOT / "scripts/go-test-shards/store-money-tests.txt").read_text(encoding="ascii").splitlines())
 # Packages whose own tests need the fixture's PostgreSQL and ClickHouse
 # (testservices.ClickHouse): every package whose tests call it runs in this
 # step.

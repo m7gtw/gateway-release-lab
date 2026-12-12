@@ -4,12 +4,24 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 )
+
+const recordVersion = "0.1.8"
+
+var recordPost = path.Join("site/landing/src/content/blog/en", "m7gtw-"+strings.ReplaceAll(recordVersion, ".", "-")+".md")
+
+func recordPaths(paths []string) bool {
+	return slices.Equal(paths, []string{"RELEASED.md", "scripts/release-content-baseline.json", recordPost})
+}
 
 // CodeQL analyzes Go and JavaScript/TypeScript independently. Unknown inputs,
 // shared build files and an unavailable comparison select both languages.
 func codeQL(paths []string) (scanGo, scanJS bool) {
+	if recordPaths(paths) {
+		return false, false
+	} // Only Markdown and a data file.
 	if len(paths) == 0 {
 		return true, true
 	}

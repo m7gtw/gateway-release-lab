@@ -65,7 +65,10 @@ jobs:
       actions: read # check the workflow run and its jobs
       pull-requests: read # identify the integrated pull request and its protected base
     outputs:
+      closure: ${{ steps.record.outputs.verified }}
       run: ${{ steps.reuse.outputs.run }}
+      kind: ${{ steps.reuse.outputs.kind }}
+      candidate: ${{ steps.reuse.outputs.candidate }}
       policy: ${{ steps.reuse.outputs.policy }}
       off: ${{ steps.reuse.outputs.off }}
       race: ${{ steps.reuse.outputs.race }}
@@ -74,24 +77,104 @@ jobs:
         name: Identify an eligible protected push
         env:
           PROTECTED: ${{ github.repository == 'm7gtw/gateway-release-lab' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && github.event.before != '0000000000000000000000000000000000000000' }}
-        run: echo "protected=$PROTECTED" >> "$GITHUB_OUTPUT"
+          CLOSURE_PR: ${{ github.repository == 'm7gtw/gateway-release-lab' && github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'release-0-1-8-record' }}
+        run: |
+          echo "protected=$PROTECTED" >> "$GITHUB_OUTPUT"
+          echo "closure-pr=$CLOSURE_PR" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.event.outputs.protected == 'true'
+        if: steps.event.outputs.protected == 'true' || steps.event.outputs.closure-pr == 'true'
         with:
-          ref: ${{ github.event.before }}
+          ref: ${{ github.event.pull_request.base.sha || github.event.before }}
           fetch-depth: 0
           persist-credentials: false
+      - id: record-shape
+        if: steps.event.outputs.protected == 'true' || steps.event.outputs.closure-pr == 'true'
+        name: Identify the exact three record files on the trusted base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          RECORD_PR: ${{ steps.event.outputs.closure-pr }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$BASE" ]]
+          if [[ "$(git show -s --format=%P "$HEAD")" == "$BASE" ]]; then
+            version=$(git show "$BASE:release/next-version")
+            if [[ "$version" != "0.1.8" ]]; then
+              [[ "$RECORD_PR" != true ]]
+              exit
+            fi
+            post="site/landing/src/content/blog/en/m7gtw-${version//./-}.md"
+            printf '%s\0' RELEASED.md scripts/release-content-baseline.json "$post" > "$RUNNER_TEMP/record-paths"
+            git diff --no-renames --name-only -z "$BASE" "$HEAD" > "$RUNNER_TEMP/actual-record-paths"
+            if cmp -s "$RUNNER_TEMP/record-paths" "$RUNNER_TEMP/actual-record-paths"; then
+              echo "match=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          [[ "$RECORD_PR" != true ]]
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.record-shape.outputs.match == 'true'
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: record
+        if: steps.record-shape.outputs.match == 'true'
+        name: Reconstruct the signed release record independently of the proposed edit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          scripts/release-record/collect.sh verify "$BASE" "$HEAD" "$RUNNER_TEMP/record-proof"
+          echo "verified=true" >> "$GITHUB_OUTPUT"
       - id: range
         if: steps.event.outputs.protected == 'true'
         name: Confirm exact single-parent integration against the trusted checkout
         env:
           BASE: ${{ github.event.before }}
+          RECORD: ${{ steps.record.outputs.verified }}
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$BASE" && "$(git show -s --format=%P "$GITHUB_SHA")" == "$BASE" ]] || exit 0
           [[ -f scripts/check-integrated-ci/candidate.go ]] || exit 0
-          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum .semgrepignore .semgrep-exceptions.yaml; then exit 0; fi
-          if git diff --quiet "$BASE" "$GITHUB_SHA" -- release/next-version; then exit 0; fi
+          if [[ "$RECORD" == true ]]; then
+            echo 'kind=record' >> "$GITHUB_OUTPUT"
+            echo 'eligible=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- .github scripts go.mod go.sum go.work go.work.sum .semgrepignore .semgrep-exceptions.yaml .gitleaks.toml .gitattributes ':(glob)**/.gitattributes' ':(exclude,literal)scripts/go-test-shards/store-money-tests.txt'; then exit 0; fi
+          # Only additions to the list of required PostgreSQL test names may reuse a PR.
+          manifest=scripts/go-test-shards/store-money-tests.txt
+          if ! git diff --quiet "$BASE" "$GITHUB_SHA" -- "$manifest"; then
+            for rev in "$BASE" "$GITHUB_SHA"; do
+              entry=$(git ls-tree "$rev" -- "$manifest") || exit 0
+              [[ "$entry" == '100644 blob '* ]] || exit 0
+              git show "$rev:$manifest" > "$RUNNER_TEMP/inventory-$rev" || exit 0
+            done
+            LC_ALL=C awk -f scripts/ci/test-inventory-additions.awk "$RUNNER_TEMP/inventory-$BASE" "$RUNNER_TEMP/inventory-$GITHUB_SHA" || exit 0
+          fi
+          kind=release
+          if git diff --quiet "$BASE" "$GITHUB_SHA" -- release/next-version; then
+            # Only homogeneous files on these product surfaces can reuse a scoped PR.
+            # A renamed input is a deletion plus an addition and both must qualify.
+            git diff --no-renames --name-only -z "$BASE" "$GITHUB_SHA" > "$RUNNER_TEMP/surface-paths"
+            kind=
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                docs/*.md|docs-site/src/content/docs/*.md|docs-site/public/*.md) surface=docs ;;
+                site/landing/src/content/*) exit 0 ;;
+                site/landing/src/*) surface=landing ;;
+                internal/gateway/*.go) surface=backend ;;
+                web/src/m7/*) exit 0 ;;
+                web/src/*) surface=console ;;
+                *) exit 0 ;;
+              esac
+              [[ -z "$kind" || "$kind" == "$surface" ]] || exit 0
+              kind=$surface
+            done < "$RUNNER_TEMP/surface-paths"
+            [[ -n "$kind" ]] || exit 0
+          fi
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
           echo "eligible=true" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: steps.range.outputs.eligible == 'true'
@@ -99,18 +182,25 @@ jobs:
           go-version-file: go.mod
           cache: false
       - id: reuse
-        name: Verify the complete PR qualification of this range
+        name: Verify the PR qualification of this range
         if: steps.range.outputs.eligible == 'true'
         env:
+          KIND: ${{ steps.range.outputs.kind }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BASE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          kind=$KIND
+          args=()
+          candidate=true
+          if [[ "$kind" != release ]]; then args=(--surface "$kind"); candidate=false; fi
           if run=$(GOWORK=off GOTOOLCHAIN=local go run -mod=readonly ./scripts/check-integrated-ci \
-              --candidate-base "$BASE" --repository "$REPO" --sha "$GITHUB_SHA" --branches main) && [[ "$run" =~ ^[1-9][0-9]*$ ]]; then
+              --candidate-base "$BASE" --repository "$REPO" --sha "$GITHUB_SHA" --branches main "${args[@]}") && [[ "$run" =~ ^[1-9][0-9]*$ ]]; then
             # These tests already passed in the full PR. The push always runs
-            # its own history and privacy checks on the integrated SHA.
+            # its own checkout and privacy checks on the integrated SHA.
+            echo "kind=$kind" >> "$GITHUB_OUTPUT"
+            echo "candidate=$candidate" >> "$GITHUB_OUTPUT"
             echo "run=$run" >> "$GITHUB_OUTPUT"
             echo 'off=false' >> "$GITHUB_OUTPUT"
             echo 'race=[]' >> "$GITHUB_OUTPUT"
@@ -129,38 +219,44 @@ jobs:
     outputs:
       reused: ${{ needs.qualified-push.outputs.run }}
       policy: ${{ needs.qualified-push.outputs.policy || steps.select.outputs.policy }}
-      editorial: ${{ steps.select.outputs.editorial }}
-      candidate: ${{ steps.select.outputs.candidate }}
+      editorial: ${{ needs.qualified-push.outputs.off || steps.select.outputs.editorial }}
+      candidate: ${{ needs.qualified-push.outputs.candidate || steps.select.outputs.candidate }}
       go: ${{ needs.qualified-push.outputs.off || steps.select.outputs.go }}
       console: ${{ needs.qualified-push.outputs.off || steps.select.outputs.console }}
       site: ${{ needs.qualified-push.outputs.off || steps.select.outputs.site }}
-      build: ${{ steps.select.outputs.build }}
+      build: ${{ needs.qualified-push.outputs.off || steps.select.outputs.build }}
       race: ${{ needs.qualified-push.outputs.race || steps.select.outputs.race }}
       race_packages: ${{ steps.select.outputs.race_packages }}
       fuzz: ${{ needs.qualified-push.outputs.off || steps.select.outputs.fuzz }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.qualified-push.outputs.run == ''
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: needs.qualified-push.outputs.run == ''
         with:
           go-version-file: go.mod
           cache: false
       - id: select
+        if: needs.qualified-push.outputs.run == ''
         name: scripts/ci-changes
         env:
           PROFILE: ${{ (github.event_name == 'schedule' || inputs.extended) && 'extended' || 'delivery' }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || inputs.base || github.event.before }}
+          RECORD: ${{ needs.qualified-push.outputs.closure }}
         run: |
           # Branch creation and rewritten push history have no comparable base.
           if [ "$EVENT" = push ] && ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then BASE=; fi
           if [ "$EVENT" = pull_request ] || [ -n "$BASE" ]; then
             [[ "$BASE" =~ ^[0-9a-f]{40}$ ]] || { echo "Expected a full base SHA"; exit 1; }
             git merge-base --is-ancestor "$BASE" HEAD || { echo "Rebase this change before qualifying it"; exit 1; }
-            go run ./scripts/ci-changes --profile "$PROFILE" --base "$BASE" | tee -a "$GITHUB_OUTPUT"
+            record=()
+            if [[ "$RECORD" == true && "$PROFILE" == delivery ]]; then record=(--verified-record); fi
+            go run ./scripts/ci-changes --profile "$PROFILE" --base "$BASE" "${record[@]}" | tee -a "$GITHUB_OUTPUT"
           else
             go run ./scripts/ci-changes --profile "$PROFILE" --all | tee -a "$GITHUB_OUTPUT"
           fi
@@ -293,7 +389,7 @@ jobs:
           tools: staticcheck
       - name: Check deprecated Go APIs
         env:
-          FULL: ${{ github.event_name != 'pull_request' || needs.changes.outputs.candidate == 'true' }}
+          FULL: ${{ fromJSON(needs.changes.outputs.policy).extended }}
         run: |
           export SECURITY_TOOLS="$HOME/.cache/m7gtw-tooling/ci-bin"
           args=(deprecated)
@@ -762,6 +858,8 @@ jobs:
 
   hygiene:
     name: Secrets, commit and description rules, actionlint
+    needs: qualified-push
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -773,16 +871,33 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - id: clean
+        name: Confirm the integrated checkout matches the scanned commit
+        if: github.event_name == 'push' && needs.qualified-push.outputs.run != ''
+        env:
+          QUALIFIED_RUN: ${{ needs.qualified-push.outputs.run }}
+        run: |
+          set -euo pipefail
+          [[ "$QUALIFIED_RUN" =~ ^[1-9][0-9]*$ && "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          git diff --no-ext-diff --quiet HEAD -- || exit 0
+          status=$(git status --porcelain=v1 --ignored --untracked-files=all) || exit 0
+          [[ -z "$status" ]] || exit 0
+          echo "proved=true" >> "$GITHUB_OUTPUT"
+          echo "Secret scan and actionlint for this commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$QUALIFIED_RUN" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.clean.outputs.proved != 'true'
         with:
           go-version-file: go.mod
           cache: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: steps.clean.outputs.proved != 'true'
         with:
           python-version: "3.14.7"
       - name: Pinned gitleaks and actionlint
+        if: steps.clean.outputs.proved != 'true'
         run: go run scripts/install-ci-tools/main.go --dir "$RUNNER_TEMP/bin" gitleaks actionlint
       - name: Secret scan (history, index and working tree)
+        if: steps.clean.outputs.proved != 'true'
         run: python3 scripts/security_secrets.py --tool "$RUNNER_TEMP/bin/gitleaks"
       - name: No task ID in the commit messages, the branch name or the title
         if: github.event_name == 'pull_request'
@@ -806,6 +921,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/pull_request_body.py --base "$BASE" --head "$HEAD" --body-file "$RUNNER_TEMP/pull-request-body.md"
       - name: actionlint
+        if: steps.clean.outputs.proved != 'true'
         run: '"$RUNNER_TEMP/bin/actionlint" -no-color -shellcheck= -pyflakes= .github/workflows/*.yml'
 
   private-lists:
@@ -1108,16 +1224,6 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - id: node
-        name: Node version of the image build
-        run: |
-          version=$(sed -n 's/^FROM .*node:\([0-9][0-9.]*\)-alpine@sha256:.*/\1/p' Dockerfile)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "no pinned node image in the Dockerfile" >&2; exit 1; }
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          package-manager-cache: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
@@ -1155,6 +1261,7 @@ jobs:
         with:
           name: release-binaries
           path: ${{ runner.temp }}/assets
+          compression-level: 0 # All six release archives are already compressed.
           if-no-files-found: error
           retention-days: 30
 
@@ -1418,7 +1525,9 @@ jobs:
           receipt = plan.get("reused", "")
           if receipt != needs.get("qualified-push", {}).get("outputs", {}).get("run", ""):
               sys.exit("The selection differs from the independent push receipt")
-          if receipt and (os.environ.get("PROTECTED_PUSH") != "true" or not receipt.isascii() or not receipt.isdecimal() or not flag("candidate")):
+          kind = needs.get("qualified-push", {}).get("outputs", {}).get("kind", "")
+          if receipt and (os.environ.get("PROTECTED_PUSH") != "true" or not receipt.isascii() or not receipt.isdecimal() or
+                          kind not in ("release", "docs", "landing", "console", "backend", "record") or flag("candidate") != (kind == "release")):
               sys.exit("Invalid integrated candidate receipt")
           if not receipt:
               expected.add("semgrep")
@@ -1538,6 +1647,12 @@ jobs:
       - name: Qualified changes for PR ${{ github.event.pull_request.number }} on ${{ github.event.pull_request.base.sha }} at ${{ github.event.pull_request.head.sha }}
         if: github.event_name == 'pull_request' && needs.changes.outputs.candidate == 'true' && github.event.pull_request.head.repo.full_name == github.repository
         run: echo "The complete candidate passed on its recorded base."
+      - name: Qualified surface for PR ${{ github.event.pull_request.number }} on ${{ github.event.pull_request.base.sha }} at ${{ github.event.pull_request.head.sha }}
+        if: github.event_name == 'pull_request' && needs.changes.outputs.candidate == 'false' && github.event.pull_request.head.repo.full_name == github.repository
+        run: echo "The selected jobs and matrices passed on this exact PR and base."
+      - name: Verified signed record for PR ${{ github.event.pull_request.number }} on ${{ github.event.pull_request.base.sha }} at ${{ github.event.pull_request.head.sha }}
+        if: github.event_name == 'pull_request' && needs.qualified-push.outputs.closure == 'true'
+        run: echo "The record, feature baseline and published post match the protected release."
       - name: Open an issue when main fails
         if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
         env:

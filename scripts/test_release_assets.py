@@ -316,7 +316,9 @@ class Record(Fixture):
         with self.assertRaisesRegex(assets.AssetError, "does not list the SBOM"):
             assets.record(self.out, VERSION)
         assets.finalize(self.out, VERSION, self.digest, self.sbom)
-        unsigned = assets.record(self.out, VERSION)
+        with self.assertRaises(assets.AssetError):
+            assets.record(self.out, VERSION, "0" * 64)
+        unsigned = assets.record(self.out, VERSION, assets.sha256_file(self.out / assets.SUMS))
         self.assertEqual(len(unsigned), 9)
         self.assertEqual([f["name"] for f in unsigned], sorted(f["name"] for f in unsigned))
         for entry in unsigned:
@@ -568,9 +570,11 @@ class Workflow(unittest.TestCase):
             self.assertIn("ref: ${{ github.event.pull_request.head.sha || github.sha }}", job)
             self.assertIn("version=$(python3 scripts/release-image.py next)", job)
             self.assertIn("cache: false", job)
-            self.assertIn("package-manager-cache: false", job)
             self.assertNotIn("actions/cache", job)
             self.assertNotIn("environment:", job)
+        self.assertIn("package-manager-cache: false", build)
+        self.assertNotIn("actions/setup-node", pack)
+        self.assertIn("compression-level: 0", pack)
         for name, other in {**self.jobs, **self.build}.items():
             self.assertEqual("scripts/build-release-binaries.sh" in other, name in ("release-binaries", "release-pack"), name)
 
@@ -601,8 +605,10 @@ class Workflow(unittest.TestCase):
         job = self.jobs["publish"]
         self.assertIn("needs: [version, evidence]", job)
         # The pull request run's files, downloaded by its id before any check.
-        self.assertEqual(job.count("run-id: ${{ needs.evidence.outputs.run-id }}"), 3)
+        self.assertEqual(job.count("run-id: ${{ needs.evidence.outputs.run-id }}"), 1)
         self.assertIn("environment: release", job)
+        self.assertIn("pattern: '{release-image,release-binaries,release-scan-linux-amd64,release-scan-linux-arm64}'", job)
+        self.assertIn("merge-multiple: false", job)
         steps = steps_of(job)
 
         def index(needle):
@@ -629,14 +635,17 @@ class Workflow(unittest.TestCase):
         self.assertIn("actions/attest-build-provenance@", steps[attest])
         self.assertIn("subject-checksums: ${{ runner.temp }}/assets/SHA256SUMS", steps[attest])
         # The record is made from the files checked again against the final digest.
-        self.assertIn('--sums-sha256 "$FINAL_SUMS_SHA256" --final', steps[record])
+        self.assertIn('--sums-sha256 "$FINAL_SUMS_SHA256"', steps[record])
         self.assertIn("FINAL_SUMS_SHA256: ${{ steps.assets.outputs.sums-sha256 }}", steps[record])
         self.assertNotIn("if:", steps[record].split("run:", 1)[0])
         self.assertNotIn("go build", job)
-        # The chart follows the image with no signing service in between.
+        # The chart and both provenance records require all signatures.
         chart = index("scripts/publish-release-chart.sh")
         self.assertLess(push, chart)
-        self.assertLess(chart, sign)
+        self.assertLess(sign, chart)
+        for pid in ("image_signer", "file_signer"):
+            self.assertIn('wait "$' + pid + '" || status=1', steps[sign])
+        self.assertIn("(( status == 0 ))", steps[sign])
 
     def test_publish_states_the_final_digests_the_release_page_checks(self):
         job = self.jobs["publish"]
@@ -656,11 +665,11 @@ class Workflow(unittest.TestCase):
         self.assertIn("RECORD_SHA256: ${{ needs.publish.outputs.record-sha256 }}", page)
         self.assertIn("FINAL_SUMS_SHA256: ${{ needs.publish.outputs.final-sums-sha256 }}", page)
         self.assertIn("VERSION: ${{ needs.version.outputs.version }}", page)
-        verify = page.index('release_assets.py verify --assets "$RUNNER_TEMP/assets" --version "$VERSION" \\\n'
+        verify = page.index('release_assets.py verify --assets "$RUNNER_TEMP/published/release-assets" --version "$VERSION" \\\n'
                             '            --sums-sha256 "$FINAL_SUMS_SHA256" --final')
-        create = page.index("scripts/github-release.py create")
+        create = page.index('go run ./scripts/github-release create --resume-verified --tag "$TAG" --commit "$GITHUB_SHA"')
         self.assertLess(verify, create)
-        self.assertIn('--record "$RUNNER_TEMP/record/release.json" --record-sha256 "$RECORD_SHA256"', page)
+        self.assertIn('--record "$RUNNER_TEMP/published/release-record/release.json" --record-sha256 "$RECORD_SHA256"', page)
 
     def test_the_files_outlive_a_failed_page_and_the_upload_is_not_cut_short(self):
         publish, page = self.jobs["publish"], self.jobs["release-page"]
@@ -669,8 +678,8 @@ class Workflow(unittest.TestCase):
         self.assertEqual(kept["release-assets"], kept["release-record"])
         self.assertGreaterEqual(kept["release-assets"], 90)
         # The runner must not kill gh before the script's own limit ends it.
-        script = (ROOT / "scripts/github-release.py").read_text(encoding="utf-8")
-        limit = int(re.search(r"timeout=(\d+)\)", script).group(1))
+        script = (ROOT / "scripts/github-release/publish.go").read_text(encoding="utf-8")
+        limit = int(re.search(r"const uploadTimeoutSeconds = (\d+)", script).group(1))
         minutes = int(re.search(r"timeout-minutes: (\d+)", page).group(1))
         self.assertGreater(minutes * 60, limit + 120)
 
@@ -687,8 +696,8 @@ class Workflow(unittest.TestCase):
             self.assertEqual("contents: write" in job, name == "release-page", name)
         job = self.jobs["release-page"]
         self.assertIn("needs: [version, publish]", job)
-        self.assertIn("name: release-assets", job)
-        self.assertIn('--assets "$RUNNER_TEMP/assets"', job)
+        self.assertIn("pattern: '{release-assets,release-record}'", job)
+        self.assertIn('--assets "$RUNNER_TEMP/published/release-assets"', job)
 
 
 if __name__ == "__main__":
