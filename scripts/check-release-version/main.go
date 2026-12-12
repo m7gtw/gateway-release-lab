@@ -37,7 +37,7 @@ var declarations = []struct {
 }
 
 var pinPatterns = []*regexp.Regexp{
-	pattern(`ghcr\.io/m7gtw/gateway:{version}\b`),
+	pattern(`ghcr\.io/m7gtw/(?:gateway-release-lab/)?gateway:{version}\b`),
 	pattern("charts/gateway`? (?:--version )?{version}\\b"),
 	pattern(`git checkout v{version}\b`),
 	pattern(`\bVERSION={version}\b`),

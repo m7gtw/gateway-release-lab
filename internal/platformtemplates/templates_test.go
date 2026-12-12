@@ -55,7 +55,7 @@ func releasedImage(t *testing.T) string {
 	if err := json.Unmarshal(read(t, "deploy/npx/package.json"), &pkg); err != nil || pkg.Version == "" {
 		t.Fatalf("deploy/npx/package.json version: %v", err)
 	}
-	return "ghcr.io/m7gtw/gateway:" + pkg.Version
+	return "ghcr.io/m7gtw/gateway-release-lab/gateway:" + pkg.Version
 }
 
 // requiredEnv is what the shipped configuration reads from the environment
@@ -704,8 +704,8 @@ func TestPagesCarryTheSameLinks(t *testing.T) {
 	for _, page := range withDocsPage("deploy/platforms/README.md") {
 		body := string(read(t, page))
 		for _, link := range []string{
-			"https://render.com/deploy?repo=https://github.com/m7gtw/gateway&blueprintPath=deploy/platforms/render/render.yaml",
-			"https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway/tree/main",
+			"https://render.com/deploy?repo=https://github.com/m7gtw/gateway-release-lab&blueprintPath=deploy/platforms/render/render.yaml",
+			"https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway-release-lab/tree/main",
 		} {
 			if !strings.Contains(body, link) {
 				t.Fatalf("%s lacks %s", page, link)
@@ -729,7 +729,7 @@ var cloudTemplates = map[string]struct {
 	"gcp": {
 		// Cloud Run pulls only from Artifact Registry, through a remote
 		// repository that proxies ghcr.io.
-		image: `/m7gtw/gateway:${var.gateway_version}"`,
+		image: `/m7gtw/gateway-release-lab/gateway:${var.gateway_version}"`,
 		pieces: []string{
 			`uri = "https://ghcr.io"`,
 			`database_version = "POSTGRES_16"`,
@@ -760,7 +760,7 @@ var cloudTemplates = map[string]struct {
 		},
 	},
 	"azure": {
-		image: `image = "ghcr.io/m7gtw/gateway:${var.gateway_version}"`,
+		image: `image = "ghcr.io/m7gtw/gateway-release-lab/gateway:${var.gateway_version}"`,
 		pieces: []string{
 			`version = "16"`,
 			`public_network_access_enabled = false`,
@@ -776,7 +776,7 @@ var cloudTemplates = map[string]struct {
 		},
 	},
 	"aws": {
-		image: `image = "ghcr.io/m7gtw/gateway:${var.gateway_version}"`,
+		image: `image = "ghcr.io/m7gtw/gateway-release-lab/gateway:${var.gateway_version}"`,
 		pieces: []string{
 			`engine_version = "16"`,
 			`publicly_accessible = false`,
@@ -870,7 +870,7 @@ func hclCode(t *testing.T, path string) string {
 }
 
 func TestCloudTerraformTemplates(t *testing.T) {
-	version := strings.TrimPrefix(releasedImage(t), "ghcr.io/m7gtw/gateway:")
+	version := strings.TrimPrefix(releasedImage(t), "ghcr.io/m7gtw/gateway-release-lab/gateway:")
 	envName := regexp.MustCompile(`\b(GATEWAY_[A-Z0-9_]+|OPENAI_API_KEY)\b`)
 	pinned := regexp.MustCompile(`(?m)^version = "([^"]*)"$`)
 	exact := regexp.MustCompile(`^\d+\.\d+\.\d+$`)

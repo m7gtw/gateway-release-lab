@@ -1,6 +1,6 @@
 # Install from a release binary
 
-Every release after 0.0.1 attaches the gateway to its [GitHub release page](https://github.com/m7gtw/gateway/releases) as one executable, with the console embedded, for Linux, macOS and Windows on amd64 and arm64. You download one archive, verify it, set seven variables and start it. It needs a PostgreSQL 16 or later that you provide; it needs no Docker, Node or Go.
+Every release after 0.0.1 attaches the gateway to its [GitHub release page](https://github.com/m7gtw/gateway-release-lab/releases) as one executable, with the console embedded, for Linux, macOS and Windows on amd64 and arm64. You download one archive, verify it, set seven variables and start it. It needs a PostgreSQL 16 or later that you provide; it needs no Docker, Node or Go.
 
 - The whole path takes about five minutes on a machine that already has a PostgreSQL.
 - The executable is the same build as the container image: same version, same features, same licence.
@@ -34,14 +34,14 @@ Each archive unpacks into one directory, `m7gtw-<version>-<os>-<arch>/`:
 
 ## 1. Download
 
-Pick the archive of your system, and download it with `SHA256SUMS` and its signature into an empty directory. The examples use `0.0.2`; put the version you install in its place, here and in step 2.
+Pick the archive of your system, and download it with `SHA256SUMS` and its signature into an empty directory. The examples use `0.1.6`; put the version you install in its place, here and in step 2.
 
 On Linux and macOS (`uname -m` prints `x86_64` for amd64, `arm64` or `aarch64` for arm64):
 
 ```sh
-VERSION=0.1.5            # the release you install, without the v
+VERSION=0.1.6            # the release you install, without the v
 TARGET=linux-amd64       # linux-arm64, darwin-amd64 or darwin-arm64
-BASE="https://github.com/m7gtw/gateway/releases/download/v$VERSION"
+BASE="https://github.com/m7gtw/gateway-release-lab/releases/download/v$VERSION"
 curl -fsSLO "$BASE/m7gtw-$VERSION-$TARGET.tar.gz"
 curl -fsSLO "$BASE/SHA256SUMS"
 curl -fsSLO "$BASE/SHA256SUMS.sigstore.json"
@@ -50,17 +50,17 @@ curl -fsSLO "$BASE/SHA256SUMS.sigstore.json"
 On Windows, in PowerShell (`$env:PROCESSOR_ARCHITECTURE` prints `AMD64` or `ARM64`):
 
 ```powershell
-$Version = "0.0.2"           # the release you install, without the v
+$Version = "0.1.6"           # the release you install, without the v
 $Target = "windows-amd64"    # or windows-arm64
-$Releases = "https://github.com/m7gtw/gateway/releases/download"
+$Releases = "https://github.com/m7gtw/gateway-release-lab/releases/download"
 foreach ($File in "m7gtw-$Version-$Target.zip", "SHA256SUMS", "SHA256SUMS.sigstore.json") {
   Invoke-WebRequest "$Releases/v$Version/$File" -OutFile $File
 }
 ```
 
-**You should see:** three files in the directory. With the GitHub CLI, `gh release download v$VERSION --repo m7gtw/gateway --pattern "*$TARGET*" --pattern "SHA256SUMS*"` fetches the same three and a fourth, the archive's own signature file.
+**You should see:** three files in the directory. With the GitHub CLI, `gh release download v$VERSION --repo m7gtw/gateway-release-lab --pattern "*$TARGET*" --pattern "SHA256SUMS*"` fetches the same three and a fourth, the archive's own signature file.
 
-**If it fails:** `404` means the version has no such file. Releases up to 0.0.1 have no binaries; list a release's files with `gh release view v$VERSION --repo m7gtw/gateway`.
+**If it fails:** `404` means the version has no such file. Releases up to 0.0.1 have no binaries; list a release's files with `gh release view v$VERSION --repo m7gtw/gateway-release-lab`.
 
 ## 2. Verify the download
 
@@ -92,21 +92,21 @@ if ((Get-FileHash $Archive -Algorithm SHA256).Hash.ToLower() -eq $Listed) { "${A
 
 ```sh
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity "https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.0.2" \
+  --certificate-identity "https://github.com/m7gtw/gateway-release-lab/.github/workflows/release.yml@refs/tags/v0.1.6" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   SHA256SUMS
 ```
 
 **You should see:** `Verified OK`.
 
-- **What it proves:** these checksums were signed by a job of the release workflow at the tag `v0.0.2` of `m7gtw/gateway`, and the signature is in Sigstore's public log.
+- **What it proves:** these checksums were signed by a job of the release workflow at the tag `v0.1.6` of `m7gtw/gateway-release-lab`, and the signature is in Sigstore's public log.
 - **Pin the exact identity.** A pattern such as `--certificate-identity-regexp '.*m7gtw.*'` also accepts a fork's signature.
 - **Each archive has its own signature** too, `<archive>.sigstore.json`, verified with the same command when you mirror one file without `SHA256SUMS`.
 
 **The build provenance**, optional, with the GitHub CLI: it shows the commit and the workflow run that built the file.
 
 ```sh
-gh attestation verify m7gtw-0.0.2-linux-amd64.tar.gz --repo m7gtw/gateway
+gh attestation verify m7gtw-0.1.6-linux-amd64.tar.gz --repo m7gtw/gateway-release-lab
 ```
 
 **If it fails:** `no matching signatures` or a certificate identity error means the checksums were not signed by that release: do not run the archive. A cosign older than 3 cannot read the bundle; upgrade it. How the release is built, scanned and signed is in [secure development](secure-development.md#release-publishing-controls).
@@ -132,7 +132,7 @@ Set-Location "m7gtw-$Version-$Target"
 **You should see:** one JSON line with the version you downloaded, the source commit, `"modified":false` and your platform:
 
 ```json
-{"product":"m7gtw","version":"0.1.5","revision":"<the commit>","modified":false,"go":"go1.x","platform":"linux/amd64"}
+{"product":"m7gtw","version":"0.1.6","revision":"<the commit>","modified":false,"go":"go1.x","platform":"linux/amd64"}
 ```
 
 **If it fails:**

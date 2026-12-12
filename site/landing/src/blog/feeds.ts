@@ -20,15 +20,17 @@ export interface Feed {
   /** The feed's own address. */
   self: string;
   posts: Post[];
+  origin?: string;
 }
 
 export function rss(feed: Feed): string {
+  const origin = feed.origin ?? ORIGIN;
   const items = feed.posts.map((p) =>
     [
       "    <item>",
       `      <title>${xml(p.data.title)}</title>`,
-      `      <link>${ORIGIN}${p.path}</link>`,
-      `      <guid isPermaLink="true">${ORIGIN}${p.path}</guid>`,
+      `      <link>${origin}${p.path}</link>`,
+      `      <guid isPermaLink="true">${origin}${p.path}</guid>`,
       `      <pubDate>${p.data.date.toUTCString()}</pubDate>`,
       `      <description>${xml(p.data.description)}</description>`,
       `      <category>${xml(COPY.blog.categories[p.data.category])}</category>`,
@@ -42,11 +44,11 @@ export function rss(feed: Feed): string {
     '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
     "  <channel>",
     `    <title>${xml(feed.title)}</title>`,
-    `    <link>${ORIGIN}${feed.home}</link>`,
+    `    <link>${origin}${feed.home}</link>`,
     `    <description>${xml(feed.description)}</description>`,
     "    <language>en</language>",
     ...(last ? [`    <lastBuildDate>${new Date(last).toUTCString()}</lastBuildDate>`] : []),
-    `    <atom:link href="${ORIGIN}${feed.self}" rel="self" type="application/rss+xml"/>`,
+    `    <atom:link href="${origin}${feed.self}" rel="self" type="application/rss+xml"/>`,
     ...items,
     "  </channel>",
     "</rss>",

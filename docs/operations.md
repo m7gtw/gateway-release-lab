@@ -42,7 +42,7 @@ Without `OPENAI_API_KEY`, the script uses a placeholder: the gateway starts, but
 
 ## The image
 
-Releases publish the image as `ghcr.io/m7gtw/gateway:<version>` (linux/amd64 and linux/arm64, one tag per version, no `latest`), and [RELEASED.md](../RELEASED.md) records each digest.
+Releases publish the image as `ghcr.io/m7gtw/gateway-release-lab/gateway:<version>` (linux/amd64 and linux/arm64, one tag per version, no `latest`), and [RELEASED.md](../RELEASED.md) records each digest.
 
 You can also build it from the repository, as the [Quickstart](quickstart.md#2-get-the-gateway-image) does.
 
@@ -89,23 +89,23 @@ Use cosign 3.0.1 or later (or 2.6.0 or later). The release writes Sigstore bundl
 Always pin the **exact** identity, at the tag of the version you deploy, and the version annotation; a loose pattern such as `--certificate-identity-regexp '.*m7gtw.*'` also accepts a fork's signatures. Take the digests from RELEASED:
 
 ```sh
-VERSION=0.1.5
-IDENTITY="https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v$VERSION"
+VERSION=0.1.6
+IDENTITY="https://github.com/m7gtw/gateway-release-lab/.github/workflows/release.yml@refs/tags/v$VERSION"
 ISSUER=https://token.actions.githubusercontent.com
 
 # The image: the index digest RELEASED records for $VERSION.
 cosign verify --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" \
   -a org.opencontainers.image.version="$VERSION" \
-  ghcr.io/m7gtw/gateway@sha256:<index digest>
+  ghcr.io/m7gtw/gateway-release-lab/gateway@sha256:<index digest>
 
 # Each platform's SBOM (linux/amd64 and linux/arm64 manifest digests).
 cosign verify-attestation --type cyclonedx \
   --certificate-identity "$IDENTITY" --certificate-oidc-issuer "$ISSUER" \
-  ghcr.io/m7gtw/gateway@sha256:<platform manifest digest>
+  ghcr.io/m7gtw/gateway-release-lab/gateway@sha256:<platform manifest digest>
 
 # The build provenance, with the GitHub CLI.
-gh attestation verify oci://ghcr.io/m7gtw/gateway@sha256:<index digest> \
-  --repo m7gtw/gateway --cert-identity "$IDENTITY" --deny-self-hosted-runners
+gh attestation verify oci://ghcr.io/m7gtw/gateway-release-lab/gateway@sha256:<index digest> \
+  --repo m7gtw/gateway-release-lab --cert-identity "$IDENTITY" --deny-self-hosted-runners
 ```
 
 **Why both the identity and the annotation.** The signature's payload names the digest, not the tag. Someone able to move the tag `0.0.1` onto an older signed image would pass a check that asks only "signed by this repository"; the identity at `refs/tags/v0.0.1` and `-a org.opencontainers.image.version=0.0.1` both fail it. Verifying by the digest RELEASED records closes the same gap.
@@ -113,7 +113,7 @@ gh attestation verify oci://ghcr.io/m7gtw/gateway@sha256:<index digest> \
 To accept any released version (an admission policy, for example), anchor a regular expression on the whole identity:
 
 ```text
-^https://github\.com/m7gtw/gateway/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$
+^https://github\.com/m7gtw/gateway-release-lab/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$
 ```
 
 After `helm install` or `helm upgrade`, the chart's notes print these commands for the image it deployed, and warn when it is deployed by tag instead of digest. `imageVerification.releaseWorkflow` names the workflow they pin (the default is this project's).
@@ -129,7 +129,7 @@ With `imageVerification.failureAction: Audit` the policy only reports. The insta
 
 ```sh
 helm upgrade --install gateway deploy/helm/gateway -n m7gtw \
-  --set image.repository=ghcr.io/m7gtw/gateway --set image.digest=sha256:<index digest> \
+  --set image.repository=ghcr.io/m7gtw/gateway-release-lab/gateway --set image.digest=sha256:<index digest> \
   --set imageVerification.policy=kyverno
 ```
 
@@ -150,7 +150,7 @@ What the policy needs and admits:
 
 **With the Sigstore policy-controller instead.** For the [Sigstore policy-controller](https://docs.sigstore.dev/policy-controller/overview/), the equivalent is a `ClusterImagePolicy`; the chart does not render it. It has:
 
-- `images: [{glob: "ghcr.io/m7gtw/gateway:**"}, {glob: "ghcr.io/m7gtw/gateway@**"}]` (a bare `m7gtw**` would also match `m7gtw-anything`);
+- `images: [{glob: "ghcr.io/m7gtw/gateway-release-lab/gateway:**"}, {glob: "ghcr.io/m7gtw/gateway-release-lab/gateway@**"}]` (a bare `m7gtw**` would also match `m7gtw-anything`);
 - a `keyless` authority with `url: https://fulcio.sigstore.dev`, issuer `https://token.actions.githubusercontent.com` and the anchored `subjectRegExp` above;
 - the label `policy.sigstore.dev/include=true`, which enables it per namespace.
 

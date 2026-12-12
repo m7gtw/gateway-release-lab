@@ -1,9 +1,9 @@
 # Deploy on a hosted platform
 
-m7gtw runs on a hosted platform from its published image, `ghcr.io/m7gtw/gateway`, next to a PostgreSQL database the platform manages. The platform generates a one-use setup token; you start the template, open the console, paste that token and create the first administrator. No administrator credential is prepared on your machine, and no template carries a default password.
+m7gtw runs on a hosted platform from its published image, `ghcr.io/m7gtw/gateway-release-lab/gateway`, next to a PostgreSQL database the platform manages. The platform generates a one-use setup token; you start the template, open the console, paste that token and create the first administrator. No administrator credential is prepared on your machine, and no template carries a default password.
 
 :::caution[Preview]
-Every template is checked on each change: it parses, it names the released image, and the gateway starts with the variables it sets. Render, DigitalOcean and the Railway template ran the 0.1.5 setup-token flow for real on 2026-12-07. Google Cloud Run, Azure Container Apps and AWS ran once with 0.0.1, from the image to the console sign-in. Fly.io has not been deployed by the project yet: treat a deploy there as a trial.
+Every template is checked on each change: it parses, it names the released image, and the gateway starts with the variables it sets. Render, DigitalOcean and the Railway template ran the 0.1.6 setup-token flow for real on 2026-12-07. Google Cloud Run, Azure Container Apps and AWS ran once with 0.0.1, from the image to the console sign-in. Fly.io has not been deployed by the project yet: treat a deploy there as a trial.
 :::
 
 ## Choose a platform
@@ -57,7 +57,7 @@ To hold the administrator's token yourself instead, as the SHA-256 of a token on
 
 ## Render
 
-1. Open the Blueprint: `https://render.com/deploy?repo=https://github.com/m7gtw/gateway&blueprintPath=deploy/platforms/render/render.yaml`. For a free trial, end the link with `render.free.yaml` instead.
+1. Open the Blueprint: `https://render.com/deploy?repo=https://github.com/m7gtw/gateway-release-lab&blueprintPath=deploy/platforms/render/render.yaml`. For a free trial, end the link with `render.free.yaml` instead.
 2. Optionally type your OpenAI key. Render generates the setup token and both keys, and connects the database.
 3. Choose Apply, and wait until the service is live.
 
@@ -67,7 +67,7 @@ The trial Blueprint uses Render's free plans: the database is deleted 30 days af
 
 ## DigitalOcean App Platform
 
-1. Open `https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway/tree/main`.
+1. Open `https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway-release-lab/tree/main`.
 2. On the environment step, type the values: the setup token, the session key and the encryption key (three runs of `openssl rand -hex 32`), and optionally your OpenAI key. Keep the setup token at hand for the next step.
 3. Create the resources.
 
@@ -80,7 +80,7 @@ The development database is a single node without a standby. Attach a managed da
 Fly.io has no deploy button; a script does every step. You need [flyctl](https://fly.io/docs/flyctl/install/) signed in (`fly auth login`).
 
 ```bash
-git clone --depth 1 https://github.com/m7gtw/gateway.git m7gtw
+git clone --depth 1 https://github.com/m7gtw/gateway-release-lab.git m7gtw
 FLY_APP=my-gateway sh m7gtw/deploy/platforms/fly/deploy.sh
 ```
 
@@ -105,7 +105,7 @@ To remove everything: `fly apps destroy my-gateway --yes`, then `fly mpg list` a
 A Terraform folder creates a Cloud Run service from the image, a Cloud SQL for PostgreSQL 16 instance and the secrets in Secret Manager. You need Terraform 1.5 or later and the Google Cloud CLI signed in for Terraform (`gcloud auth application-default login`), on a project with billing enabled.
 
 ```bash
-git clone --depth 1 https://github.com/m7gtw/gateway.git m7gtw
+git clone --depth 1 https://github.com/m7gtw/gateway-release-lab.git m7gtw
 cd m7gtw/deploy/platforms/gcp
 sh ../generate-secrets.sh
 terraform init
@@ -115,7 +115,7 @@ sh ../verify.sh "$(terraform output -raw url)"
 
 **Expected:** `Apply complete! Resources: 34 added` after about 11 minutes, nine of them Cloud SQL's, then nine lines that start with `ok`.
 
-In Google Cloud Shell, Terraform and the CLI are already there and signed in: `https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/m7gtw/gateway&cloudshell_workspace=deploy/platforms/gcp` opens a copy of the repository in this folder, and the steps start at `sh ../generate-secrets.sh`.
+In Google Cloud Shell, Terraform and the CLI are already there and signed in: `https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/m7gtw/gateway-release-lab&cloudshell_workspace=deploy/platforms/gcp` opens a copy of the repository in this folder, and the steps start at `sh ../generate-secrets.sh`.
 
 - **The database is not reachable from outside.** It has no authorized network; the gateway connects through the Unix socket Cloud Run mounts at `/cloudsql`.
 - **PostgreSQL logs its connections.** The instance sets `log_connections`, `log_disconnections`, `log_lock_waits`, `log_checkpoints` and `log_temp_files = 0`, read in Cloud Logging; none of them restarts it.
@@ -128,7 +128,7 @@ In Google Cloud Shell, Terraform and the CLI are already there and signed in: `h
 | `project` | none, required | The project that receives every resource |
 | `region` | `us-central1` | The region of the service, the database and the image repository |
 | `name` | `m7gtw` | The prefix of every resource name |
-| `gateway_version` | `0.1.5` | The released version to run |
+| `gateway_version` | `0.1.6` | The released version to run |
 | `openai_api_key` | `unset` | Your OpenAI key, from `TF_VAR_openai_api_key` |
 | `database_tier` | `db-f1-micro` | The Cloud SQL machine; the default has no availability SLA |
 | `database_disk_gb` | `10` | The database disk; it grows by itself |
@@ -143,7 +143,7 @@ To remove everything: apply and then destroy with `-var deletion_protection=fals
 A Terraform folder creates one resource group with a Container App, an Azure Database for PostgreSQL Flexible Server 16 on a private network and a Log Analytics workspace. You need Terraform 1.5 or later and the Azure CLI signed in (`az login`).
 
 ```bash
-git clone --depth 1 https://github.com/m7gtw/gateway.git m7gtw
+git clone --depth 1 https://github.com/m7gtw/gateway-release-lab.git m7gtw
 cd m7gtw/deploy/platforms/azure
 sh ../generate-secrets.sh
 terraform init
@@ -163,7 +163,7 @@ sh ../verify.sh "$(terraform output -raw url)"
 | `subscription_id` | none, required | The subscription that receives the resource group |
 | `location` | `eastus2` | The Azure region |
 | `name` | `m7gtw` | The resource group and the prefix of every name; the database server's name is global to Azure |
-| `gateway_version` | `0.1.5` | The released version to run |
+| `gateway_version` | `0.1.6` | The released version to run |
 | `openai_api_key` | `unset` | Your OpenAI key, from `TF_VAR_openai_api_key` |
 | `database_sku` | `B_Standard_B1ms` | The database machine; the default is burstable |
 | `database_storage_mb` | `32768` | The database storage |
@@ -176,7 +176,7 @@ To remove everything: `terraform destroy` with the same `subscription_id`, then 
 A Terraform folder creates an ECS service on Fargate, an RDS for PostgreSQL 16 instance in a private network of its own, an HTTPS address from CloudFront, and the secrets as SecureString parameters of Parameter Store. You need Terraform 1.5 or later and the AWS CLI signed in.
 
 ```bash
-git clone --depth 1 https://github.com/m7gtw/gateway.git m7gtw
+git clone --depth 1 https://github.com/m7gtw/gateway-release-lab.git m7gtw
 cd m7gtw/deploy/platforms/aws
 sh ../generate-secrets.sh
 terraform init
@@ -196,7 +196,7 @@ sh ../verify.sh "$(terraform output -raw url)"
 | --- | --- | --- |
 | `region` | `us-east-1` | The AWS region of the service and the database |
 | `name` | `m7gtw` | The prefix of every resource name |
-| `gateway_version` | `0.1.5` | The released version to run |
+| `gateway_version` | `0.1.6` | The released version to run |
 | `openai_api_key` | `unset` | Your OpenAI key, from `TF_VAR_openai_api_key` |
 | `database_instance_class` | `db.t4g.micro` | The database machine; the default is burstable |
 | `database_storage_gb` | `20` | The database storage |
@@ -221,7 +221,7 @@ For a Kubernetes cluster you already have (GKE, EKS, AKS), one script installs t
 2. Get the files and run the script for your cloud:
 
 ```bash
-git clone --depth 1 https://github.com/m7gtw/gateway.git m7gtw
+git clone --depth 1 https://github.com/m7gtw/gateway-release-lab.git m7gtw
 CLUSTER=my-cluster LOCATION=us-central1 sh m7gtw/deploy/platforms/cloud-shell/install.sh gcp
 CLUSTER=my-cluster REGION=us-east-1 sh m7gtw/deploy/platforms/cloud-shell/install.sh aws
 CLUSTER=my-cluster RESOURCE_GROUP=my-group sh m7gtw/deploy/platforms/cloud-shell/install.sh azure

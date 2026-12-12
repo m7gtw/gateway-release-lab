@@ -4,6 +4,8 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-12
+
 ### Changed
 
 - **CI is one workflow of plain job scripts, with one required check** (contributors): `ci.yml` runs one script of `scripts/ci/` per job. A pull request runs the jobs its changed paths can affect (`scripts/ci-changes.py`), the race round, the fuzzing and the browser suites among them; the push to `main` runs every job, and a tag verifies the candidate pull request's complete matrix and release build (`scripts/release-evidence.py`). The job `CI` is the only required check. Gone: the gate's modes, profiles, groups and records, the selection map nobody selected with, the scheduled rerun workflow, the main-only-jobs check, the local CI mirror. The daily run only detects new advisories and a missing release record. [docs/ci.md](docs/ci.md) describes all of it.
@@ -156,7 +158,8 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 - Community Edition under the Apache License 2.0; the Enterprise Edition (the code under `ee/`) under the m7gtw Enterprise License, with a licence key in production ([editions](https://m7gtw.com/docs/operate/editions/)).
 - A multi-platform container image (linux/amd64 and linux/arm64), signed keyless with its SBOM and build provenance attested, and the Helm chart at the same version ([verifying a release image](https://m7gtw.com/docs/operate/operations/#verifying-a-release-image)).
 
-[Unreleased]: https://github.com/m7gtw/gateway/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/m7gtw/gateway-release-lab/compare/v0.1.6...HEAD
+[0.1.6]: https://github.com/m7gtw/gateway-release-lab/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/m7gtw/gateway/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/m7gtw/gateway/compare/v0.1.0...v0.1.4
 [0.1.0]: https://github.com/m7gtw/gateway/compare/v0.0.1...v0.1.0
