@@ -37,7 +37,7 @@ var declarations = []struct {
 }
 
 var pinPatterns = []*regexp.Regexp{
-	pattern(`ghcr\.io/m7gtw/gateway:{version}\b`),
+	pattern(`ghcr\.io/m7gtw/(?:gateway-release-lab/)?gateway:{version}\b`),
 	pattern("charts/gateway`? (?:--version )?{version}\\b"),
 	pattern(`git checkout v{version}\b`),
 	pattern(`\bVERSION={version}\b`),
@@ -59,7 +59,7 @@ func read(root *os.Root, path string) (string, error) {
 }
 
 func git(dir string, args ...string) ([]byte, error) {
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", args...) // #nosec G204 -- fixed Git subcommands; the version embedded in the tag is validated before invocation.
 	cmd.Dir = dir
 	return cmd.Output()
 }

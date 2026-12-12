@@ -118,8 +118,8 @@ class ModuleTest(unittest.TestCase):
                 self.assertRegex(body, r"\n  default\s*=", f"{name} has no default")
                 self.assertRegex(body, r"\n  description\s*=", f"{name} has no description")
         self.assertRegex(dict(blocks)["openai_api_key"], r"sensitive\s*=\s*true")
-        self.assertEqual(CHECK.module_default("image_repository"), "ghcr.io/m7gtw/gateway")
-        self.assertEqual(CHECK.module_default("chart_repository"), "oci://ghcr.io/m7gtw/charts")
+        self.assertEqual(CHECK.module_default("image_repository"), "ghcr.io/m7gtw/gateway-release-lab/gateway")
+        self.assertEqual(CHECK.module_default("chart_repository"), "oci://ghcr.io/m7gtw/gateway-release-lab/charts")
         self.assertEqual(CHECK.module_default("image_tag"), CHECK.module_default("chart_version"))
         # The URLs work when apply ends only with the managed forward.
         self.assertEqual(CHECK.module_default("expose"), "port-forward")

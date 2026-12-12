@@ -26,7 +26,7 @@ locals {
   )
   # Cloud Run pulls only from Artifact Registry and Docker Hub, so the image
   # comes through a remote repository that proxies ghcr.io.
-  image = "${var.region}-docker.pkg.dev/${var.project}/${google_artifact_registry_repository.ghcr.repository_id}/m7gtw/gateway:${var.gateway_version}"
+  image = "${var.region}-docker.pkg.dev/${var.project}/${google_artifact_registry_repository.ghcr.repository_id}/m7gtw/gateway-release-lab/gateway:${var.gateway_version}"
 }
 
 resource "google_project_service" "required" {

@@ -1,6 +1,6 @@
 # m7gtw on AWS (ECS on Fargate)
 
-This folder runs the published image `ghcr.io/m7gtw/gateway` as an Amazon ECS service on Fargate, with an Amazon RDS for PostgreSQL 16 database in a private network and an HTTPS address from CloudFront. One `terraform apply` creates it all and ends with the address of the gateway.
+This folder runs the published image `ghcr.io/m7gtw/gateway-release-lab/gateway` as an Amazon ECS service on Fargate, with an Amazon RDS for PostgreSQL 16 database in a private network and an HTTPS address from CloudFront. One `terraform apply` creates it all and ends with the address of the gateway.
 
 AWS App Runner would be the shorter path, but AWS no longer lets an account that never used it create a service (`Account ... can't create new App Runner services`), so this folder does not depend on it.
 
@@ -48,7 +48,7 @@ sh ../verify.sh "$(terraform output -raw url)"
 | --- | --- | --- |
 | `region` | `us-east-1` | The AWS region of the service and the database |
 | `name` | `m7gtw` | The prefix of every resource name |
-| `gateway_version` | `0.1.5` | The released version to run; change it to upgrade |
+| `gateway_version` | `0.1.6` | The released version to run; change it to upgrade |
 | `platform_env_file` | `m7gtw-secrets/platform.env` | The file `generate-secrets.sh` wrote |
 | `openai_api_key` | `unset` | Your OpenAI key (`export TF_VAR_openai_api_key=sk-...`); with the default, add providers in the console |
 | `database_instance_class` | `db.t4g.micro` | The database machine. The default is burstable: choose a larger class for real use |

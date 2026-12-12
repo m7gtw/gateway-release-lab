@@ -4,7 +4,7 @@
 
 <p align="center"><strong>A self-hosted AI gateway with its own console.</strong></p>
 
-<p align="center"><a href="https://github.com/m7gtw/gateway/actions/workflows/ci.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a> <a href="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml"><img src="https://github.com/m7gtw/gateway/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/m7gtw/gateway"><img src="https://api.scorecard.dev/projects/github.com/m7gtw/gateway/badge" alt="OpenSSF Scorecard"></a></p>
+<p align="center"><a href="https://github.com/m7gtw/gateway-release-lab/actions/workflows/ci.yml"><img src="https://github.com/m7gtw/gateway-release-lab/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a> <a href="https://github.com/m7gtw/gateway-release-lab/actions/workflows/codeql.yml"><img src="https://github.com/m7gtw/gateway-release-lab/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL"></a> <a href="https://scorecard.dev/viewer/?uri=github.com/m7gtw/gateway"><img src="https://api.scorecard.dev/projects/github.com/m7gtw/gateway/badge" alt="OpenSSF Scorecard"></a></p>
 
 m7gtw is written in Go and runs on your own infrastructure. Your apps and agents call one gateway, in the OpenAI, Anthropic or Gemini format or over MCP, A2A and AG-UI, and m7gtw routes each call to a model provider, a tool server or an agent. It handles cost, budgets, guardrails, evals and traces along the way, and keeps its records in your PostgreSQL. No request passes through our servers.
 
@@ -24,12 +24,12 @@ m7gtw is written in Go and runs on your own infrastructure. Your apps and agents
 
 ## Quickstart
 
-This runs the published `0.1.5` image and PostgreSQL on one machine with Docker Compose. You need Docker with the Compose plugin, Git and Python 3. The OpenAI key is for the example model; without it, everything but the call to OpenAI works.
+This runs the published `0.1.6` image and PostgreSQL on one machine with Docker Compose. You need Docker with the Compose plugin, Git and Python 3. The OpenAI key is for the example model; without it, everything but the call to OpenAI works.
 
 ```sh
-git clone https://github.com/m7gtw/gateway.git m7gtw && cd m7gtw
-git checkout v0.1.5
-export GATEWAY_IMAGE=ghcr.io/m7gtw/gateway:0.1.5
+git clone https://github.com/m7gtw/gateway-release-lab.git m7gtw && cd m7gtw
+git checkout v0.1.6
+export GATEWAY_IMAGE=ghcr.io/m7gtw/gateway-release-lab/gateway:0.1.6
 export OPENAI_API_KEY=sk-...
 python3 scripts/bootstrap-local-secrets.py --target docker
 docker compose --env-file deploy/docker/.env.local \
@@ -56,13 +56,13 @@ The same binary also runs with [Terraform on a local Kubernetes](https://m7gtw.c
 
 Each template starts the published image next to a managed PostgreSQL, with no credential in the template; the console's first visit creates the administrator from a one-use setup token the platform generated.
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/m7gtw/gateway&blueprintPath=deploy/platforms/render/render.yaml)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/m7gtw/gateway-release-lab&blueprintPath=deploy/platforms/render/render.yaml)
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/m7gtw)
-[![Deploy to DigitalOcean](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway/tree/main)
+[![Deploy to DigitalOcean](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway-release-lab/tree/main)
 
 Google Cloud Run, Azure Container Apps and AWS have one Terraform folder each: Cloud Shell opens the Google Cloud folder with Terraform ready, and the other two badges lead to their steps.
 
-[![Open in Cloud Shell](https://gstatic.com/cloudssh/images/open-btn.svg)](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/m7gtw/gateway&cloudshell_workspace=deploy/platforms/gcp)
+[![Open in Cloud Shell](https://gstatic.com/cloudssh/images/open-btn.svg)](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https://github.com/m7gtw/gateway-release-lab&cloudshell_workspace=deploy/platforms/gcp)
 [![Deploy on Azure](https://img.shields.io/badge/Deploy_on-Azure-0078D4?logo=microsoftazure&logoColor=white)](https://m7gtw.com/docs/operate/hosted-platforms/#azure-container-apps)
 [![Deploy on AWS](https://img.shields.io/badge/Deploy_on-AWS-232F3E?logo=amazonwebservices&logoColor=white)](https://m7gtw.com/docs/operate/hosted-platforms/#aws-with-ecs-on-fargate)
 

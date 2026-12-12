@@ -61,7 +61,7 @@ To restart it on purpose: `terraform apply -replace='terraform_data.port_forward
 
 - the namespace `m7gtw`;
 - the Secret `gateway-secrets`: the SHA-256 of the administrator, read-only and client tokens, the console session key, the provider encryption key, the database password and URL, the analytics store password (used only if you turn the analytics store on) and `OPENAI_API_KEY`;
-- the Helm release `gateway` of the chart `oci://ghcr.io/m7gtw/charts/gateway`: the gateway (`deployment/gateway-gateway`, `service/gateway-gateway`), and its PostgreSQL with a 2 GiB volume; the chart's example OpenTelemetry Collector only with `-var collector=true` (the gateway sends to it only with the `otlp_*` flags on);
+- the Helm release `gateway` of the chart `oci://ghcr.io/m7gtw/gateway-release-lab/charts/gateway`: the gateway (`deployment/gateway-gateway`, `service/gateway-gateway`), and its PostgreSQL with a 2 GiB volume; the chart's example OpenTelemetry Collector only with `-var collector=true` (the gateway sends to it only with the `otlp_*` flags on);
 - with `expose = "port-forward"`, the local forward (`terraform_data.port_forward`); with `nodeport` or `loadbalancer`, the Service `gateway-gateway-<expose>`.
 
 The Terraform state (`terraform.tfstate`, in this folder) holds the tokens and passwords: keep it private, like the tokens themselves.
@@ -77,12 +77,12 @@ Every variable has a default; set one with `-var name=value`, a `terraform.tfvar
 | `namespace` | `m7gtw` | Namespace of everything above |
 | `create_namespace` | `true` | `false` uses an existing namespace; the database volume then stays after `destroy` |
 | `release_name` | `gateway` | Helm release name; the gateway Deployment and Service are named `<release_name>-gateway` |
-| `image_repository` | `ghcr.io/m7gtw/gateway` | Gateway image |
-| `image_tag` | `0.1.5` | Image tag, the release version |
+| `image_repository` | `ghcr.io/m7gtw/gateway-release-lab/gateway` | Gateway image |
+| `image_tag` | `0.1.6` | Image tag, the release version |
 | `image_digest` | `""` | `sha256:...`; takes precedence over the tag |
-| `chart_repository` | `oci://ghcr.io/m7gtw/charts` | Chart repository; `""` makes `chart` a local path |
+| `chart_repository` | `oci://ghcr.io/m7gtw/gateway-release-lab/charts` | Chart repository; `""` makes `chart` a local path |
 | `chart` | `gateway` | Chart name, or a local chart path |
-| `chart_version` | `0.1.5` | Chart version (ignored for a local path) |
+| `chart_version` | `0.1.6` | Chart version (ignored for a local path) |
 | `secret_name` | `gateway-secrets` | The Secret this module writes |
 | `openai_api_key` | `""` (a placeholder) | Sensitive; set it through `TF_VAR_openai_api_key` |
 | `expose` | `port-forward` | `port-forward`, `nodeport`, `loadbalancer` or `none` (see above) |

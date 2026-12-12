@@ -4,4 +4,4 @@ import { rssResponse } from "../../../blog/feeds";
 
 const t = COPY.blog;
 export const GET = async () =>
-  rssResponse({ title: t.releasesTitle, description: t.description, home: "/blog/", self: "/blog/releases/rss.xml", posts: (await listed()).filter((l) => l.post.data.category === "release").map((l) => l.post) });
+  rssResponse({ origin: "https://m7gtw-gateway-staging.pages.dev", title: t.releasesTitle, description: t.description, home: "/blog/", self: "/blog/releases/rss.xml", posts: (await listed()).filter((l) => l.post.data.category === "release").map((l) => l.post) });

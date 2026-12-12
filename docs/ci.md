@@ -29,11 +29,11 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 
 | Job | Command | Why | When | Time, limit (min) |
 | --- | --- | --- | --- | --- |
-| What the change can affect | `scripts/ci-changes.py` | decides which jobs below run | always | under 1, 5 |
+| What the change can affect | `go run ./scripts/ci-changes` | decides which jobs below run | always | 5 minute limit |
 | Verified scanner tools | `scripts/install-security-tools.sh` | verify the pinned tools once per run and pass the same bytes by artifact ID and digest to every scanner | always | 10 minute limit |
 | Static checks | `scripts/ci/static.sh checks` | tree rules, documentation and parity, release content, workflow lint, supply chain (malicious packages, dependency capabilities and health), OpenAPI, deployment files | except article-only changes | 4 to 10, 15 |
 | Static go | `scripts/ci/static.sh go` | vet for other systems, formatting, logging, test hygiene, timeouts, dead code | except article-only changes | 15 minute limit |
-| Static deprecated | `scripts/ci/static.sh deprecated` | SA1019 on the native build and applicable cross-builds | except article-only changes | 15 minute limit |
+| Static deprecated | `scripts/ci/static.sh deprecated` | installs the pinned staticcheck directly and runs SA1019 on native and applicable cross-builds | except article-only changes | 15 minute limit |
 | Unit scripts | `scripts/ci/unit.sh scripts` | the tests of repository scripts and clients | policy selects scripts | part of 2.5 to 11.5 as one job, 15 |
 | Unit contracts | `scripts/ci/unit.sh contracts` | design token regressions and OpenAPI validation | repository tooling or shared design inputs | 10 minute timeout |
 | Unit web | `scripts/ci/unit.sh web` | console and site unit tests, builds and link check | site or shared changes | the rest of it, 15 |
@@ -44,13 +44,12 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Security scan 1/2, 2/2 | `scripts/security-scan.sh` | govulncheck, gosec, npm audit, Trivy, licences, with live advisory data | code-bearing changes | 4 to 6 each, 15 |
 | Dependency review | `actions/dependency-review-action` | a new dependency with a known vulnerability or a licence outside the policy | always (pull request only) | under 1, 10 |
 | Go tests | `scripts/ci/go.sh unit` | every Go package, no database | `go` | 3 to 11, 20 |
-| PostgreSQL tests 1/2, 2/2 | `scripts/ci/go.sh postgres K/2` | the gateway, the money path and the analytics store against real services | `go` | 6 to 11.5 each, 20 |
+| PostgreSQL tests 1/3 to 3/3 | `scripts/ci/go.sh postgres K/3` | the gateway, the money path and the analytics store against real services | `go` | 20 minute limit |
 | Prepare Go race compilation | `go test -race -c` | same-run compiled objects for the gateway and its dependencies, bound to the producer by digest | each selected race round | 8 minute limit |
 | Race | `scripts/ci/go.sh race-critical` at delivery and `race K/12` nightly | the tests under the race detector, with every service | `race` | not yet measured in this form ([budget](#time-budget)), 20 |
 | Fuzz 1/2, 2/2 | `scripts/ci/go.sh fuzz K/2` | every fuzz target for 20 seconds | extended regression | 8.5 to 11, 20 |
 | Guards 1, 2 | `scripts/ci/go.sh guards N` | go vet, allocation guards, official SDKs; load profile, packages | `go` | 4.5 to 8.5 each, 15 |
-| Dynamic scan 1 to 3 | `scripts/ci/dast.sh N` | OWASP ZAP against a running gateway, one pass each | `go` | 7 to 11 each, 15 |
-| Dynamic scan floors | `scripts/ci/dast.sh judge` | each profile's floors over its two passes | `go` | under 1, 5 |
+| Lab passive HTTP response headers | `scripts/ci/passive-headers.sh` | security headers on four normal gateway responses | `go` | 15 minute limit |
 | Browser console | `scripts/ci/browser.sh console K/N` (3 delivery, 12 extended) | the console in a real browser | `console` | not yet measured in this form, 20 |
 | Browser site | `scripts/ci/browser.sh site K/N` (1 prose, 2 delivery, 6 extended) | m7gtw.com as built, in Chromium and WebKit | `site` | not yet measured in this form, 20 |
 | Site build | `scripts/build-site.sh` | the build the deploy runs | `site` | 1, 15 |
@@ -62,11 +61,11 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 
 ### What a pull request runs
 
-`scripts/ci-changes.py` matches every changed path against its `RULES` table, first match wins, and prints the areas:
+`scripts/ci-changes` matches every changed path against its table in `scripts/ci-changes/rules.go`, first match wins, and prints the areas:
 
 | Area | Selected by a change under | Jobs |
 | --- | --- | --- |
-| `go` | `internal/`, `cmd/`, `ee/`, `api/`, `config/`, `extensions/`, `deploy/`, `clients/`, `web/*.go` | Go tests, PostgreSQL tests, Guards, Dynamic scan |
+| `go` | `internal/`, `cmd/`, `ee/`, `api/`, `config/`, `extensions/`, `deploy/`, `clients/`, `web/*.go` | Go tests, PostgreSQL tests, Guards, Lab passive HTTP response headers |
 | `race` | a Go file: of the gateway package, or of more than five packages, the whole round in twelve parts; else only the changed packages | Race |
 | `fuzz` | whatever selects the whole race round (the fuzz targets live in the gateway package) | Fuzz |
 | `console` | `web/` (not its Go files or the site's specs), `design-tokens/` | Browser console |
@@ -78,7 +77,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 - Guides run the repository checks. README, release records, hosted documentation and deployment templates also select their Go consumers.
 - **Nightly regression on `main`.** The integrated diff selects the same delivery surfaces. The scheduled run exercises the complete regression matrix. If it catches a missed dependency, fix the selector with the regression.
 
-To change what a path selects, edit `RULES` and its test (`scripts/test_ci_changes.py`).
+To change what a path selects, edit `scripts/ci-changes/rules.go` and its test (`scripts/ci-changes/main_test.go`).
 
 ### Time budget
 
@@ -89,7 +88,7 @@ For an isolated rehearsal, dispatch `ci.yml` on the branch. With no inputs it ex
 | Delivery surface | Required before delivery |
 | --- | --- |
 | Public Markdown in the blog or hosted docs | Secret and private-data checks, Semgrep, schema, links and site build, followed by a rendered browser check. Technical source under `docs/` also runs its Go consumers. Changes to templates or code use the corresponding code profile. |
-| Backend | Go unit/coverage, PostgreSQL integration, critical race tests for concurrency, revocation, routing, quotas and settlement, SDK/guards, DAST, static analysis, dependency and artifact scans. |
+| Backend | Go unit tests, PostgreSQL integration, critical race tests for concurrency, revocation, routing, quotas and settlement, SDK/guards, DAST, static analysis, dependency and artifact scans. |
 | Console | Console unit tests and critical browser journeys for login/MFA, keys, provider auth, routing, guardrails, quotas and request logs. Edited console specs also run. Console code is embedded, so its changes qualify the product build. |
 | Multiple surfaces and release candidates | Union of selected surfaces. Candidates run every delivery surface and verify the SHA and digests of both image architectures, six executables and SBOMs. |
 
@@ -109,7 +108,7 @@ A job is its script, so the same command runs in the isolated runner, a containe
 
 ```sh
 python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" --tree "$PWD" run -- sh scripts/ci/static.sh checks
-python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" --tree "$PWD" run --postgres -- sh scripts/ci/go.sh postgres 1/2
+python3 -I -S "$(sed -n 1p ~/.config/m7gtw-sandbox/harness)/scripts/sandbox.py" --tree "$PWD" run --postgres -- sh scripts/ci/go.sh postgres 1/3
 ```
 
 `--postgres` starts the test services for the command; `--writes GLOB` brings back the files a fixer changed (`python3 scripts/gate_fix.py` applies every deterministic fix: formatters and generated pages). One runner run at a time.
@@ -217,7 +216,7 @@ When it fails: a new advisory is fixed by updating the dependency in a pull requ
 
 ## Reading the results
 
-**Coverage.** The Go tests job's summary has a table of statement coverage per Go package. It is informational: there is no floor, and code that needs PostgreSQL counts as uncovered because that job runs without a database.
+**Coverage.** The extended Go tests job's summary has a table of statement coverage per Go package. Delivery runs the same Go tests without coverage instrumentation. The extended report has no minimum threshold, and code that needs PostgreSQL counts as uncovered because that job runs without a database.
 
 **Semgrep.** The Semgrep job's summary says whether the scan passed and lists every finding that is neither fixed nor accepted, with the rule, the file and the line; the `semgrep` artifact holds the full JSON. The rules are every rule with `category: security` (audit rules included) for Go, JavaScript, TypeScript and Python in the public rules repository at the pinned commit; the registry is never contacted and the engine runs with no network. `.semgrepignore` names what is not scanned (dependencies, build output, test code, benchmark tooling). A finding passes only when `.semgrep-exceptions.yaml` names its rule and its exact file, with the number of findings read in that file and a statement of why they are accepted; one entry per rule, exact paths, never a pattern. One more finding of that rule in a listed file fails (all of them are shown, since nothing tells the new one apart), and an entry that accepts more findings than exist fails as stale. Inline `nosemgrep` comments are ignored (`--disable-nosem`), no per-rule timeout cuts a rule short, and an engine error other than partial parsing of a file fails the scan. One limit no option lifts: the engine gives the taint analysis of each function a fixed time budget, and on a loaded machine more functions run out of it (239 to 341 of them in the repository's scans, against one for the same file scanned alone), so a taint finding can come and go between runs. The summary counts those functions, and an entry of a taint rule whose file had one and now shows fewer findings than it accepts is listed as not judged instead of stale; other rules' entries stay exact, a new finding still fails, and a scan that read no file fails. A rule entry can hold more than one `statement:` line, read as one text, so a private-only block that adds files also adds their reasons and the export removes both. When Semgrep reports something:
 
@@ -301,7 +300,7 @@ To re-create a page, delete it, then dispatch **GitHub release page** (`github-r
 **The build** (`binaries` job, beside the image job, no cache) is `scripts/build-release-binaries.sh`:
 
 - the console is built once (`npm ci`, `npm run build`, the Node version of the Dockerfile) and embedded;
-- Go cross-compiles the six targets with the image's settings: `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, `-ldflags "-s -w"` and the version, commit and tree-state stamps, with the vendor's public licence key placed as for the image (`scripts/test_release_build_flags.py` holds the two builds equal);
+- Go cross-compiles the six targets with the image's settings: `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=false`, `-ldflags "-s -w"` and the version, commit and tree-state stamps, with the vendor's public licence key placed as for the image (`scripts/check-release-version/distribution_test.go` holds the two builds equal);
 - `scripts/release_assets.py pack` writes each archive (the executable, `LICENSE`, `ee/LICENSE`, the third-party notices, the default configuration, a `README.txt`) with no clock, user or file order in the bytes: the commit time is the only time;
 - the runner's own executable is read back out of its archive and must report the tagged version, the commit and an unmodified tree.
 

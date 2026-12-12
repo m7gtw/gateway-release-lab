@@ -12,6 +12,8 @@
 /scripts/build-release-image.sh @m7gtw/maintainers
 /scripts/publish-release-image.sh @m7gtw/maintainers
 /scripts/publish-release-chart.sh @m7gtw/maintainers
+/scripts/publish-release-chart/ @m7gtw/maintainers
+/scripts/check-release-version/ @m7gtw/maintainers
 /scripts/sign-release-image.sh @m7gtw/maintainers
 /scripts/rehearse-release-signing.sh @m7gtw/maintainers
 /scripts/github-release.py @m7gtw/maintainers
@@ -49,3 +51,4 @@
 /docs/security-assessment.md @m7gtw/maintainers
 /docs/ci.md @m7gtw/maintainers
 
+/scripts/ci-changes/ @m7gtw/maintainers

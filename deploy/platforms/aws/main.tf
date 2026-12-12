@@ -267,7 +267,7 @@ resource "aws_ecs_task_definition" "gateway" {
   }
   container_definitions = jsonencode([{
     name      = "gateway"
-    image     = "ghcr.io/m7gtw/gateway:${var.gateway_version}"
+    image     = "ghcr.io/m7gtw/gateway-release-lab/gateway:${var.gateway_version}"
     essential = true
     # The image writes nothing to its own file system.
     readonlyRootFilesystem = true

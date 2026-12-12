@@ -76,7 +76,7 @@ go)
   try go run ./cmd/loggingcheck
   try go run ./cmd/testhygiene
   try go run ./cmd/timeoutcheck
-  try python3 scripts/check-sleep-budget-growth.py
+  try go run ./scripts/check-sleep-budget-growth
   gofmt_clean() {
     unformatted=$(gofmt -l cmd internal api web scripts)
     [ -z "$unformatted" ] || { echo "Go files need gofmt (fix: gofmt -w cmd internal api web scripts): $unformatted" >&2; return 1; }
@@ -86,8 +86,9 @@ go)
   try scripts/dead-code.sh
   ;;
 deprecated)
+  # Stop before executing a binary whose embedded identity did not verify.
+  python3 scripts/check-security-inputs.py --tools "$tools" --only staticcheck
   ci_console
-  try python3 scripts/check-security-inputs.py --tools "$tools" --only staticcheck
   if [ "${2:-}" = --all-builds ]; then
     try python3 scripts/deprecated-api.py
   else

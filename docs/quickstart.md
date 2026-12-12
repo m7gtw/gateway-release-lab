@@ -30,7 +30,7 @@ Check out the version you deploy, so that the Compose file and the configuration
 
 <!-- no-run: the version is a placeholder -->
 ```bash
-git clone https://github.com/m7gtw/gateway.git m7gtw
+git clone https://github.com/m7gtw/gateway-release-lab.git m7gtw
 cd m7gtw
 git checkout v<version>    # the release you deploy; skip it to follow the latest source
 ```
@@ -43,11 +43,11 @@ git checkout v<version>    # the release you deploy; skip it to follow the lates
 
 Compose runs the image that the variable **`GATEWAY_IMAGE`** names, `gateway:local` when it is unset. Set it once in the shell you run Compose from.
 
-**The published image.** Each release publishes the image to the GitHub Container Registry as `ghcr.io/m7gtw/gateway:<version>`, for linux/amd64 and linux/arm64, under its own version tag only: there is no `latest`, and a version is never rebuilt in place. For the first release, `0.0.1`:
+**The published image.** Each release publishes the image to the GitHub Container Registry as `ghcr.io/m7gtw/gateway-release-lab/gateway:<version>`, for linux/amd64 and linux/arm64, under its own version tag only: there is no `latest`, and a version is never rebuilt in place. For the first release, `0.0.1`:
 
 <!-- no-run: pulls the published image; the steps below build and run the local one -->
 ```bash
-export GATEWAY_IMAGE=ghcr.io/m7gtw/gateway:0.1.5
+export GATEWAY_IMAGE=ghcr.io/m7gtw/gateway-release-lab/gateway:0.1.6
 docker pull "$GATEWAY_IMAGE"
 ```
 
@@ -56,7 +56,7 @@ Pulling first shows a sign-in or name error on its own, before anything starts. 
 - when the image is not on the machine, Compose pulls it (its default `pull_policy: missing`);
 - when it cannot, the start fails instead of building something you did not choose under that name.
 
-In production pin the digest that [RELEASED.md](../RELEASED.md) records for the version (`ghcr.io/m7gtw/gateway@sha256:...`).
+In production pin the digest that [RELEASED.md](../RELEASED.md) records for the version (`ghcr.io/m7gtw/gateway-release-lab/gateway@sha256:...`).
 
 **Build it locally.** This runs the code of your checkout, released or not; it needs only Docker and the checkout:
 
@@ -90,7 +90,7 @@ docker run --rm "$GATEWAY_IMAGE" version
 **You should see:** one JSON line with the `product`, the `version`, the source `revision`, whether the tree had uncommitted changes (`modified`), the Go version (`go`) and the `platform`. For a local build of this source it looks like this:
 
 ```json
-{"product":"m7gtw","version":"0.1.5","revision":"<the commit>","modified":false,"go":"go1.x","platform":"linux/arm64"}
+{"product":"m7gtw","version":"0.1.6","revision":"<the commit>","modified":false,"go":"go1.x","platform":"linux/arm64"}
 ```
 
 To verify that it is your build, compare `revision` with `git rev-parse HEAD`. More on the image's contents in [building the image](deployment-modes.md#building-the-image).
@@ -392,7 +392,7 @@ What it created:
 
 - the namespace `m7gtw`;
 - the Secret `gateway-secrets`, with the same keys as `scripts/bootstrap-local-secrets.py --target kubernetes`;
-- the Helm release `gateway`: the image `ghcr.io/m7gtw/gateway:0.1.5`, the chart `oci://ghcr.io/m7gtw/charts/gateway` 0.1.5, the Deployment and Service `gateway-gateway`, and the PostgreSQL `gateway-postgres` with a 2 GiB volume. The chart's example OpenTelemetry Collector runs only with `-var collector=true`;
+- the Helm release `gateway`: the image `ghcr.io/m7gtw/gateway-release-lab/gateway:0.1.6`, the chart `oci://ghcr.io/m7gtw/gateway-release-lab/charts/gateway` 0.1.6, the Deployment and Service `gateway-gateway`, and the PostgreSQL `gateway-postgres` with a 2 GiB volume. The chart's example OpenTelemetry Collector runs only with `-var collector=true`;
 - the port-forward, `terraform_data.port_forward`: its PID files and log are in `.port-forward/` in the folder.
 
 The Terraform state, `terraform.tfstate` in the folder, holds the tokens and the database password. Keep it as private as the tokens.
@@ -531,12 +531,12 @@ Every variable has a default, so `terraform apply` alone installs a working gate
 | `namespace` | `m7gtw` | Namespace of the gateway, its PostgreSQL and its Secret |
 | `create_namespace` | `true` | `false` uses an existing namespace; `destroy` then leaves it and the database volume in place |
 | `release_name` | `gateway` | Helm release name; the Deployment and Service are `<release_name>-gateway` |
-| `image_repository` | `ghcr.io/m7gtw/gateway` | Gateway image |
-| `image_tag` | `0.1.5` | Image tag, the release version |
+| `image_repository` | `ghcr.io/m7gtw/gateway-release-lab/gateway` | Gateway image |
+| `image_tag` | `0.1.6` | Image tag, the release version |
 | `image_digest` | `""` | `sha256:...` from [RELEASED.md](../RELEASED.md); when set, it wins over the tag |
-| `chart_repository` | `oci://ghcr.io/m7gtw/charts` | Chart repository; empty makes `chart` a local folder |
+| `chart_repository` | `oci://ghcr.io/m7gtw/gateway-release-lab/charts` | Chart repository; empty makes `chart` a local folder |
 | `chart` | `gateway` | Chart name, or the path of a local chart folder |
-| `chart_version` | `0.1.5` | Chart version; ignored for a local folder |
+| `chart_version` | `0.1.6` | Chart version; ignored for a local folder |
 | `secret_name` | `gateway-secrets` | Name of the Secret the module writes and the chart reads |
 | `openai_api_key` | `""` | Sensitive; set it as `TF_VAR_openai_api_key`. Empty writes a placeholder |
 | `expose` | `port-forward` | How your machine reaches the gateway: `port-forward`, `nodeport`, `loadbalancer` or `none` ([reach the gateway](#reach-the-gateway)) |
@@ -557,7 +557,7 @@ The outputs are `console_url`, `api_base_url`, `next_steps`, `port_forward_comma
 | `Error creating namespace` with `connection refused`, or `'config_path' refers to an invalid path` | No running cluster in the current context, or no kubeconfig file there | `kubectl get nodes`; set `kubeconfig_path` or `kube_context` |
 | `namespaces "m7gtw" already exists` | The namespace was made by hand or by an earlier Helm install | Pick another `namespace`, or keep it with `create_namespace=false` |
 | `apply` waits up to `helm_timeout_seconds` (10 minutes), then fails and rolls the install back; the Pod shows `ImagePullBackOff` | The image cannot be pulled: the tag is not a published version, or a local build was not loaded into the cluster | Follow [build your own image](#build-your-own-image); `kubectl -n m7gtw describe pod` names the image |
-| `Unable to locate chart oci://ghcr.io/m7gtw/charts/gateway`, before anything is created | The chart version is not a published release (each release pushes it beside the image), or the machine is offline | The same local-build steps, with `chart_repository=` and the checkout's chart folder |
+| `Unable to locate chart oci://ghcr.io/m7gtw/gateway-release-lab/charts/gateway`, before anything is created | The chart version is not a published release (each release pushes it beside the image), or the machine is offline | The same local-build steps, with `chart_repository=` and the checkout's chart folder |
 | `local port 8080 is already in use on this machine` | Something else listens on port 8080 | Stop it, or use another port: `terraform apply -var local_port=8081`, then `http://localhost:8081` |
 | `kubectl is not on PATH` (or `curl`, or `ps`) | The port-forward needs them | [Install kubectl](https://kubernetes.io/docs/tasks/tools/) (or the missing tool) and run `terraform apply` again, or use `expose=none` |
 | `the gateway did not answer on http://127.0.0.1:8080/health/ready within 60 s` | The forward started but the gateway did not answer through it | The last lines of `.port-forward/log` are printed above it; check `kubectl -n m7gtw get pods`, then `terraform apply` again |
@@ -622,7 +622,7 @@ Before production, read [security and trust](trust.md) and [operations](operatio
 
 <!-- no-run: needs a newer version than the one running -->
 ```bash
-export GATEWAY_IMAGE=ghcr.io/m7gtw/gateway:<new version>
+export GATEWAY_IMAGE=ghcr.io/m7gtw/gateway-release-lab/gateway:<new version>
 docker pull "$GATEWAY_IMAGE"
 docker compose --env-file deploy/docker/.env.local -f deploy/docker/compose.yaml up --no-build -d --wait
 ```

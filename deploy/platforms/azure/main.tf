@@ -175,7 +175,7 @@ resource "azurerm_container_app" "gateway" {
 
     container {
       name   = "gateway"
-      image  = "ghcr.io/m7gtw/gateway:${var.gateway_version}"
+      image  = "ghcr.io/m7gtw/gateway-release-lab/gateway:${var.gateway_version}"
       cpu    = 0.5
       memory = "1Gi"
 

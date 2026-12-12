@@ -34,13 +34,13 @@ variable "release_name" {
 variable "image_repository" {
   description = "Gateway image repository. A local build is gateway (tag local), loaded into the cluster."
   type        = string
-  default     = "ghcr.io/m7gtw/gateway"
+  default     = "ghcr.io/m7gtw/gateway-release-lab/gateway"
 }
 
 variable "image_tag" {
   description = "Gateway image tag: the release version, without a leading v."
   type        = string
-  default     = "0.1.5"
+  default     = "0.1.6"
 }
 
 variable "image_digest" {
@@ -52,7 +52,7 @@ variable "image_digest" {
 variable "chart_repository" {
   description = "Helm chart repository (an oci:// address). Empty: chart is a local path, such as the chart folder of a source checkout."
   type        = string
-  default     = "oci://ghcr.io/m7gtw/charts"
+  default     = "oci://ghcr.io/m7gtw/gateway-release-lab/charts"
 }
 
 variable "chart" {
@@ -64,7 +64,7 @@ variable "chart" {
 variable "chart_version" {
   description = "Chart version in chart_repository. Ignored for a local chart path."
   type        = string
-  default     = "0.1.5"
+  default     = "0.1.6"
 }
 
 variable "secret_name" {

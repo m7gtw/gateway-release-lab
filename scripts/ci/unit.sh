@@ -14,7 +14,7 @@ scripts)
   ci_console
   # The pipeline's own tooling.
   python3 scripts/test_ci_jobs.py
-  python3 scripts/test_ci_changes.py
+  go test ./scripts/ci-changes
   python3 scripts/test_check_workflows.py
   go test ./scripts/check-no-local-gate
   python3 scripts/test_check_task_ids.py
@@ -34,8 +34,6 @@ scripts)
   python3 scripts/test_dast_scan.py
   # Release and certification tooling.
   python3 -m unittest discover -s scripts -p test_console_preview.py
-  python3 -m unittest discover -s scripts -p test_release_build_flags.py
-  python3 -m unittest discover -s scripts -p test_release_trust_keys.py
   python3 scripts/test_quota_live.py
   python3 scripts/test_certify_npx.py
   python3 scripts/test_certify_runtime.py
@@ -48,7 +46,7 @@ scripts)
   python3 scripts/test_new_ee_module.py
   python3 scripts/test_sign_release_image.py
   python3 scripts/test_publish_release_image.py
-  python3 scripts/test_publish_release_chart.py
+  GATEWAY_TEST_CHART_REGISTRY=1 go test -count=1 ./scripts/publish-release-chart
   python3 scripts/test_github_release.py
   python3 scripts/test_release_assets.py
   python3 scripts/test_release_evidence.py
@@ -63,7 +61,7 @@ scripts)
   python3 scripts/test_bootstrap_local_secrets.py
   go test ./scripts/check-tracked-artifacts
   python3 scripts/test_check_pinned_deps.py
-  python3 scripts/test_check_sleep_budget_growth.py
+  go test ./scripts/check-sleep-budget-growth
   python3 scripts/test_dead_code.py
   python3 scripts/test_deprecated_api.py
   # Documentation and deployment tooling.

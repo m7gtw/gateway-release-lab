@@ -28,8 +28,8 @@ It writes `m7gtw-secrets/tokens.env` (the administrator and client tokens: keep 
 
 | Platform | File | How to start it |
 | --- | --- | --- |
-| Render | `render/render.yaml` (paid plans), `render/render.free.yaml` (30-day trial database) | `https://render.com/deploy?repo=https://github.com/m7gtw/gateway&blueprintPath=deploy/platforms/render/render.yaml` |
-| DigitalOcean App Platform | `.do/deploy.template.yaml` at the root of the repository | `https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway/tree/main` |
+| Render | `render/render.yaml` (paid plans), `render/render.free.yaml` (30-day trial database) | `https://render.com/deploy?repo=https://github.com/m7gtw/gateway-release-lab&blueprintPath=deploy/platforms/render/render.yaml` |
+| DigitalOcean App Platform | `.do/deploy.template.yaml` at the root of the repository | `https://cloud.digitalocean.com/apps/new?repo=https://github.com/m7gtw/gateway-release-lab/tree/main` |
 | Railway | `railway/variables.env` (the template lives in Railway, see below) | `https://railway.com/deploy/m7gtw` |
 | Fly.io | `fly/fly.toml`, `fly/deploy.sh` | `FLY_APP=<name> sh deploy/platforms/fly/deploy.sh` |
 | Google Cloud Run | `gcp/` (Terraform: Cloud Run, Cloud SQL, Secret Manager) | `terraform apply -var project=<project ID>` in `deploy/platforms/gcp`; see [its README](gcp/README.md) |
