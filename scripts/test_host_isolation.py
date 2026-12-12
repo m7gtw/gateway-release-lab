@@ -114,7 +114,7 @@ class JobGuard(unittest.TestCase):
     def test_ci_and_the_isolated_runner_pass_the_guard(self):
         for extra, marker in (({"GITHUB_ACTIONS": "true"}, False), ({"CI_SANDBOX": "1"}, True)):
             with self.subTest(extra=extra):
-                _status, err, ran = run_job("dast.sh", "Linux", marker=marker, **extra)
+                _status, err, ran = run_job("browser.sh", "Linux", marker=marker, **extra)
                 self.assertNotIn(REFUSAL, err)
                 self.assertIn("python3", ran)
 
@@ -122,7 +122,7 @@ class JobGuard(unittest.TestCase):
         text = (JOBS / "lib.sh").read_text(encoding="utf-8")
         planted = text.replace('if [ "$(/usr/bin/uname -s)" = Darwin ] || {', "if false && {", 1)
         self.assertNotEqual(planted, text)
-        status, err, ran = run_job("dast.sh", "Darwin", lib=planted)
+        status, err, ran = run_job("browser.sh", "Darwin", lib=planted)
         self.assertNotIn(REFUSAL, err)
         self.assertNotEqual(ran, [])
 

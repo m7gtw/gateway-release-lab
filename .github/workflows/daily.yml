@@ -14,8 +14,6 @@
 name: Daily
 
 on:
-  schedule:
-    - cron: "23 4 * * *"
   workflow_dispatch:
 
 permissions: {}

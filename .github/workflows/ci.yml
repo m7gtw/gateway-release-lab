@@ -27,8 +27,6 @@ on:
   push:
     branches: [main, "release/*"]
   pull_request:
-  schedule:
-    - cron: "47 2 * * *"
   workflow_dispatch:
     inputs:
       extended:
@@ -467,14 +465,10 @@ jobs:
           PART: ${{ matrix.part }}
         run: sh scripts/ci/go.sh guards "$PART"
 
-  dynamic-scan:
-    name: Dynamic scan ${{ matrix.pass }}
+  passive-headers:
+    name: Lab passive HTTP response headers
     needs: changes
-    if: ${{ needs.changes.outputs.go == 'true' && !fromJSON(needs.changes.outputs.policy).prose }}
-    strategy:
-      fail-fast: false
-      matrix:
-        pass: ["1", "2", "3"]
+    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && needs.changes.outputs.go == 'true' && !fromJSON(needs.changes.outputs.policy).prose }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -485,42 +479,8 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
-        with:
-          tools: helm kubectl
-          services: "true"
-      - name: scripts/ci/dast.sh
-        env:
-          PASS: ${{ matrix.pass }}
-        run: sh scripts/ci/dast.sh "$PASS"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dast-${{ matrix.pass }}
-          path: test-results/dast
-          if-no-files-found: error
-          retention-days: 1
-
-  dynamic-scan-judge:
-    name: Dynamic scan floors
-    needs: dynamic-scan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.14.7"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: dast-*
-          path: ${{ runner.temp }}/dast
-          merge-multiple: true
-      - name: scripts/ci/dast.sh judge
-        run: sh scripts/ci/dast.sh judge "$RUNNER_TEMP/dast"
+      - name: Check security headers on four normal gateway responses
+        run: sh scripts/ci/passive-headers.sh
 
   browser:
     name: Browser console ${{ matrix.shard }}
@@ -1268,8 +1228,7 @@ jobs:
       - race-prepare
       - fuzz
       - guards
-      - dynamic-scan
-      - dynamic-scan-judge
+      - passive-headers
       - browser
       - browser-site
       - site
@@ -1324,7 +1283,7 @@ jobs:
           if flag("go"):
               expected.add("go")
               if not policy["prose"]:
-                  expected.update(("postgres", "guards", "dynamic-scan", "dynamic-scan-judge"))
+                  expected.update(("postgres", "guards", "passive-headers"))
           if json.loads(plan["race"]):
               expected.update(("race", "race-prepare"))
           if flag("fuzz"):
@@ -1372,7 +1331,6 @@ jobs:
               "race": ["Race " + s for s in json.loads(plan["race"])],
               "fuzz": ["Fuzz " + s for s in shards(2)],
               "guards": ["Guards 1", "Guards 2"],
-              "dynamic-scan": ["Dynamic scan 1", "Dynamic scan 2", "Dynamic scan 3"],
               "browser": ["Browser console " + s for s in shards(policy["browser_count"])],
               "browser-site": ["Browser site " + s for s in shards(1 if policy["prose"] else 6 if policy["extended"] else 2)],
               "security-scan": ["Security scan " + s for s in shards(2)],

@@ -65,7 +65,7 @@ jobs:
     # signature name source anyone can inspect. A tag pushed anywhere else
     # (the private development repository) publishes nothing: every later
     # job needs this one.
-    if: ${{ github.repository == 'm7gtw/gateway-release-lab' }}
+    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && github.ref_name == 'v0.1.6' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

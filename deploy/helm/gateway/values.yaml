@@ -24,7 +24,7 @@ image:
 # image"). Releases are signed from the first public release on.
 imageVerification:
   policy: none
-  releaseWorkflow: https://github.com/m7gtw/gateway/.github/workflows/release.yml
+  releaseWorkflow: https://github.com/m7gtw/gateway-release-lab/.github/workflows/release.yml
   failureAction: Enforce
 
 gateway:

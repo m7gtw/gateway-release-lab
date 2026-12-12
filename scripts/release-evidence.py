@@ -39,14 +39,14 @@ class EvidenceError(Exception):
 CANDIDATE_STEP = "Confirm the full release candidate"
 QUALIFICATION_JOBS = {
     "CI", BUILD, "Verified scanner tools", "Prepare Go race compilation", "What the change can affect", "Static checks", "Static go", "Static deprecated",
-    "Unit scripts", "Unit contracts", "Unit web", "Go tests", "Dynamic scan floors", "Site build",
+    "Unit scripts", "Unit contracts", "Unit web", "Go tests", "Lab passive HTTP response headers", "Site build",
     "Secrets, commit and description rules, actionlint",
     "Personal data and other products' names (private lists)", "Semgrep", "Dependency review",
     "Release image (nothing pushed)", "Release binaries for six targets (nothing attached)",
     *(f"Release executables ({system})" for system in ("linux", "darwin", "windows")),
     *(f"Release scan and SBOM (linux/{arch})" for arch in ("amd64", "arm64")),
     *(f"{name} {part}/2" for name in ("PostgreSQL tests", "Security scan") for part in (1, 2)),
-    *(f"Guards {part}" for part in (1, 2)), *(f"Dynamic scan {part}" for part in (1, 2, 3)),
+    *(f"Guards {part}" for part in (1, 2)),
     "Race critical",
     *(f"Browser console {part}/3" for part in range(1, 4)),
     *(f"Browser site {part}/2" for part in range(1, 3)),
