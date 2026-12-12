@@ -108,18 +108,32 @@ class RequiredCheck(unittest.TestCase):
         # that did not run.
         self.assertIn('wanted = "success" if job in expected else "skipped"', ci)
 
+    def test_qualification_job_runs_on_pr_without_checking_out_code(self):
+        header, steps = jobs_of(WORKFLOW)["qualified-push"].split("    steps:\n", 1)
+        self.assertNotIn("\n    if:", header)
+        self.assertIn("github.event_name == 'push'", steps.split("      - uses:", 1)[0])
+        self.assertRegex(steps, r"uses: actions/checkout@[^\n]+\n        if: steps.event.outputs.protected == 'true'")
+        self.assertIn("- id: range\n        if: steps.event.outputs.protected == 'true'", steps)
+
+    def test_semgrep_scans_if_qualification_fails_or_supplies_no_receipt(self):
+        job = jobs_of(WORKFLOW)["semgrep"]
+        self.assertIn("    needs: qualified-push\n", job)
+        self.assertIn("    if: ${{ !cancelled() && (needs.qualified-push.result != 'success' || needs.qualified-push.outputs.run == '') }}\n", job)
+
     def test_editorial_verdict_refuses_a_skipped_or_missing_selected_job(self):
         text = jobs_of(WORKFLOW)["ci"]
         rule = textwrap.dedent(text.split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
-        selected = {"changes", "hygiene", "semgrep", "dependency-review", "private-lists",
+        selected = {"qualified-push", "changes", "hygiene", "semgrep", "dependency-review", "private-lists",
                     "site", "browser-site"}
         base = {name: {"result": "success" if name in selected else "skipped"}
                 for name in jobs_of(WORKFLOW) if name != "ci"}
         base["changes"]["outputs"] = {"editorial": "true", "policy": json.dumps({"prose": True, "static_parts": [], "unit_parts": [], "contracts": False}), "go": "false", "race": "[]", "fuzz": "false",
                                       "console": "false", "site": "true", "build": "false"}
-        for result in ("success", "skipped", "cancelled", "missing"):
+        for result in ("success", "skipped", "cancelled", "missing", "missing scan"):
             reports = dict(base)
-            if result == "missing":
+            if result == "missing scan":
+                reports["semgrep"] = {"result": "skipped"}
+            elif result == "missing":
                 del reports["site"]
             else:
                 reports["site"] = {"result": result}
@@ -137,6 +151,26 @@ class RequiredCheck(unittest.TestCase):
                 done = subprocess.run([sys.executable, "-I", "-c", rule], env=env, capture_output=True, text=True)
                 self.assertNotEqual(done.returncode, 0)
                 self.assertIn("selection", done.stderr)
+
+    def test_integrated_candidate_requires_independent_receipt_and_push_checks(self):
+        text = jobs_of(WORKFLOW)["ci"]
+        rule = textwrap.dedent(text.split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
+        policy = {"prose": False, "extended": False, "contracts": False, "static_parts": [], "unit_parts": []}
+        required = {"qualified-push", "changes", "hygiene", "private-lists"}
+        for invalid in (None, "hygiene", "private-lists", "qualified-push", "receipt", "base", "candidate"):
+            with self.subTest(invalid=invalid):
+                reports = {name: {"result": "success" if name in required else "skipped"}
+                           for name in jobs_of(WORKFLOW) if name != "ci"}
+                reports["qualified-push"]["outputs"] = {"run": "17"}
+                reports["changes"]["outputs"] = {"policy": json.dumps(policy), "reused": "18" if invalid == "receipt" else "17",
+                    "candidate": "false" if invalid == "candidate" else "true", "go": "false", "build": "true",
+                    "race": "[]", "console": "false", "site": "false", "fuzz": "false"}
+                if invalid in required:
+                    reports[invalid]["result"] = "skipped"
+                env = dict(os.environ, RESULTS=json.dumps(reports), EVENT="push", OWN_PR="false", BOT_PR="false",
+                           PROTECTED_PUSH="false" if invalid == "base" else "true")
+                done = subprocess.run([sys.executable, "-I", "-c", rule], env=env, capture_output=True, text=True)
+                self.assertEqual(done.returncode == 0, invalid is None, done.stdout + done.stderr)
 
     def test_a_job_with_a_condition_of_its_own_still_reports_a_failed_need(self):
         """A job that runs after others only when selected is skipped when
