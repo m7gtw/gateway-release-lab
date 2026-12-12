@@ -685,14 +685,14 @@ rm -f "$probe_config"
 fails 'imageVerification.policy kyverno verifies a published release image' --set imageVerification.policy=kyverno
 fails 'imageVerification' --set imageVerification.policy=sigstore
 fails 'imageVerification' --set imageVerification.failureAction=Warn
-fails 'imageVerification' --set imageVerification.releaseWorkflow=https://github.com/m7gtw/gateway
-published='--set image.repository=ghcr.io/m7gtw/gateway --set image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000001'
+fails 'imageVerification' --set imageVerification.releaseWorkflow=https://github.com/m7gtw/gateway-release-lab
+published='--set image.repository=ghcr.io/m7gtw/gateway-release-lab/gateway --set image.digest=sha256:0000000000000000000000000000000000000000000000000000000000000001'
 # shellcheck disable=SC2086 # $published is several flags
 helm template gateway "$chart" --namespace m7gtw $published --set imageVerification.policy=kyverno >"$custom_render"
 for want in 'kind: ClusterPolicy' 'name: m7gtw-gateway-gateway-verify-image' 'namespaces: ["m7gtw"]' \
-  '- "ghcr.io/m7gtw/gateway:*"' '- "ghcr.io/m7gtw/gateway@*"' 'type: SigstoreBundle' 'failureAction: Enforce' \
+  '- "ghcr.io/m7gtw/gateway-release-lab/gateway:*"' '- "ghcr.io/m7gtw/gateway-release-lab/gateway@*"' 'type: SigstoreBundle' 'failureAction: Enforce' \
   'mutateDigest: true' '- type: https://slsa.dev/provenance/v1' \
-  "subjectRegExp: '^https://github\\.com/m7gtw/gateway/\\.github/workflows/release\\.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+\$'"; do
+  "subjectRegExp: '^https://github\\.com/m7gtw/gateway-release-lab/\\.github/workflows/release\\.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+\$'"; do
   grep -Fq -- "$want" "$custom_render" || { echo "Kyverno image policy lacks $want" >&2; exit 1; }
 done
 if helm template gateway "$chart" --namespace m7gtw $published | grep -Fq 'kind: ClusterPolicy'; then
@@ -702,18 +702,18 @@ notes() { helm install gateway "$chart" --namespace m7gtw --dry-run=client "$@" 
 notes >"$custom_render"
 grep -Fq 'This image is not a published release image' "$custom_render" || { echo 'NOTES.txt: no local-image note' >&2; exit 1; }
 if grep -Fq 'cosign verify' "$custom_render"; then echo 'NOTES.txt prints cosign for a local image' >&2; exit 1; fi
-notes --set image.repository=ghcr.io/m7gtw/gateway --set image.tag=0.0.2 >"$custom_render"
+notes --set image.repository=ghcr.io/m7gtw/gateway-release-lab/gateway --set image.tag=0.0.2 >"$custom_render"
 for want in 'WARNING: the image is deployed by tag' \
-  "--certificate-identity 'https://github.com/m7gtw/gateway/.github/workflows/release.yml@refs/tags/v0.0.2'" \
+  "--certificate-identity 'https://github.com/m7gtw/gateway-release-lab/.github/workflows/release.yml@refs/tags/v0.0.2'" \
   '--certificate-oidc-issuer https://token.actions.githubusercontent.com' '-a org.opencontainers.image.version=0.0.2' \
-  'ghcr.io/m7gtw/gateway:0.0.2' 'cosign verify-attestation --type cyclonedx' '--repo m7gtw/gateway' \
+  'ghcr.io/m7gtw/gateway-release-lab/gateway:0.0.2' 'cosign verify-attestation --type cyclonedx' '--repo m7gtw/gateway-release-lab' \
   '--deny-self-hosted-runners'; do
   grep -Fq -- "$want" "$custom_render" || { echo "NOTES.txt lacks $want" >&2; exit 1; }
 done
 # shellcheck disable=SC2086
 notes $published --set imageVerification.policy=kyverno >"$custom_render"
 if grep -Fq 'WARNING' "$custom_render"; then echo 'NOTES.txt warns about a digest deployment' >&2; exit 1; fi
-for want in "refs/tags/v$(awk '/^appVersion:/ {print $2}' "$chart/Chart.yaml")'" 'ghcr.io/m7gtw/gateway@sha256:' 'The Kyverno ClusterPolicy' \
+for want in "refs/tags/v$(awk '/^appVersion:/ {print $2}' "$chart/Chart.yaml")'" 'ghcr.io/m7gtw/gateway-release-lab/gateway@sha256:' 'The Kyverno ClusterPolicy' \
   "is the chart's appVersion" 'the migration Job of a first install'; do
   grep -Fq -- "$want" "$custom_render" || { echo "NOTES.txt (by digest) lacks $want" >&2; exit 1; }
 done
