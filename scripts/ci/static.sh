@@ -25,10 +25,10 @@ checks)
   # Documentation: every parameter and flag documented, YAML, API and console
   # in parity, generated pages current.
   try python3 scripts/verify-docs.py
-  try python3 scripts/check-paragraph-length.py
+  try go run ./scripts/check-paragraph-length
   try python3 scripts/design-tokens.py check
   try python3 scripts/render-performance.py --check
-  try python3 scripts/render-guardrail-latency.py --check
+  try go run ./scripts/render-performance-table --check guardrail-latency judge-guardrails trajectory-routing
   try python3 scripts/render-feature-flags.py --check
   try python3 scripts/bench-analytics-store.py render docs/benchmarks/analytics-store.json --page docs/benchmarks/analytics-store.md --check
   try python3 scripts/bench-gateway-store.py render docs/benchmarks/gateway-store.json --page docs/benchmarks/analytics-store.md --check
@@ -36,7 +36,7 @@ checks)
   try python3 scripts/check-config-parity.py
   try python3 scripts/check-feature-flags.py
   try python3 scripts/run-quickstart.py check
-  try python3 scripts/check-security-proofs.py
+  try go run ./scripts/check-security-proofs
   # The change log links its docs pages and posts; the declared version's
   # section and posts are complete (a tag publishes this commit).
   try python3 scripts/check-release-content.py --release-gate
@@ -88,7 +88,30 @@ go)
 deprecated)
   # Stop before executing a binary whose embedded identity did not verify.
   python3 scripts/check-security-inputs.py --tools "$tools" --only staticcheck
-  ci_console
+  # SA1019 inspects Go source, including tests. web/ui.go needs a file
+  # for go:embed even though staticcheck never serves the embedded bytes.
+  # Keep a real console build if this checkout already has one.
+  if [ -L web ] || [ -L web/dist ]; then
+    echo 'staticcheck: expected a local web/dist directory' >&2
+    exit 1
+  fi
+  if [ ! -f web/dist/index.html ]; then
+    created_dist=false
+    placeholder=
+    cleanup_embed() {
+      if [ -n "$placeholder" ]; then rm -f "$placeholder"; fi
+      if [ "$created_dist" = true ]; then rmdir web/dist 2>/dev/null || :; fi
+    }
+    trap cleanup_embed EXIT
+    if [ ! -d web/dist ]; then
+      mkdir web/dist
+      created_dist=true
+      placeholder=web/dist/staticcheck-embed
+      touch "$placeholder"
+    else
+      placeholder=$(mktemp web/dist/staticcheck-XXXXXXXX)
+    fi
+  fi
   if [ "${2:-}" = --all-builds ]; then
     try python3 scripts/deprecated-api.py
   else

@@ -1,0 +1,38 @@
+name: Measure Go deprecation analysis
+on:
+  push:
+    branches: [measure-static-deprecated]
+permissions: {}
+jobs:
+  static:
+    if: github.repository == 'm7gtw/gateway-release-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Built console
+            console: 'true'
+            script: scripts/ci/measure-static-reference.sh
+          - name: Go analysis only
+            console: 'false'
+            script: scripts/ci/static.sh
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          go-cache: static
+          tools: staticcheck
+          console: ${{ matrix.console }}
+      - name: Check deprecated Go APIs across all builds
+        env:
+          SCRIPT: ${{ matrix.script }}
+        run: |
+          export SECURITY_TOOLS="$HOME/.cache/m7gtw-tooling/ci-bin"
+          sh "$SCRIPT" deprecated --all-builds
