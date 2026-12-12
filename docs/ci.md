@@ -1,5 +1,8 @@
 # Continuous integration and release
 
+In the release lab, the candidate matrix requires **Lab passive HTTP response headers** on four ordinary responses. Its release evidence describes the lab matrix. Production dynamic scanning has separate coverage. Runs are event-driven. The lab preflight checks qualification without publishing.
+
+
 [Secure development](secure-development.md) · [Releases](../RELEASED.md)
 
 This page is the one description of how a change is checked, merged and released. Read it top to bottom once; after that each section stands alone. Everything named here is a file of this repository.
@@ -10,16 +13,16 @@ This page is the one description of how a change is checked, merged and released
 2. **Pull request.** `python3 scripts/integration-pipeline.py --title TITLE --body-file FILE` opens it ([landing a change](#landing-a-change)). The workflow `ci.yml` runs the jobs the change can affect, in parallel. One check is required: the job `CI`.
 3. **Main.** The pipeline fast-forwards `main` to the very commit that passed. The push checks the integrated diff. A new or rewritten branch with no comparable ancestor checks every delivery surface.
 4. **Release.** A tag `v<version>` on a commit of `main` runs `release.yml`: it checks the complete set of jobs and built artifacts of the candidate pull request on that commit, waits for one approval, and publishes the bytes the pull request built ([releasing](#from-a-change-to-a-release)).
-5. **Daily.** `daily.yml` scans `main` against the day's advisories and opens an issue when something turned red without a commit. It gates nothing.
+5. **Advisories.** An operator can start `daily.yml` manually in the lab.
 
 | Workflow | Starts on | What it is for |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | pull request, push to `main` or a release branch, manual, 02:47 UTC | impact-based delivery and nightly regression |
-| `.github/workflows/release.yml` | a `v*` tag | publishes what the pull request built |
-| `.github/workflows/daily.yml` | 04:23 UTC, manual | detects drift, opens an issue |
+| `.github/workflows/ci.yml` | pull request, push to `main` or a release branch, manual | impact-based delivery and optional extended regression |
+| `.github/workflows/release.yml` | a `v*` tag | the lab permits promotion only for its explicitly allowed tag |
+| `.github/workflows/daily.yml` | manual | detects drift, opens an issue |
 | `.github/workflows/deploy-site.yml` | push to `main` that touches the site, manual | [deploys m7gtw.com](#deploying-the-site) |
 | `.github/workflows/github-release.yml` | manual | re-creates a [release page](#release-page) |
-| `.github/workflows/codeql.yml`, `scorecard.yml` | GitHub's own schedule and events | code scanning and the OpenSSF Scorecard; neither is required |
+| `.github/workflows/codeql.yml`, `scorecard.yml` | GitHub events or manual dispatch | CodeQL selects affected languages for a change and analyzes both on a manual run |
 
 There is no local gate: the job scripts refuse to run on a development machine, and the pull request's run is the one full check ([AGENTS.md](../AGENTS.md) rules 15 and 16).
 
@@ -43,7 +46,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 | Semgrep | `scripts/semgrep-scan.py` | security rules at a pinned commit | always | 2 to 3, 15 |
 | Security scan 1/2, 2/2 | `scripts/security-scan.sh` | govulncheck, gosec, npm audit, Trivy, licences, with live advisory data | code-bearing changes | 4 to 6 each, 15 |
 | Dependency review | `actions/dependency-review-action` | a new dependency with a known vulnerability or a licence outside the policy | always (pull request only) | under 1, 10 |
-| Go tests | `scripts/ci/go.sh unit` | every Go package, no database | `go` | 3 to 11, 20 |
+| Go tests | `scripts/ci/go.sh unit` | every Go package, three balanced delivery shards, one extended coverage job | `go` | 20-minute timeout per job |
 | PostgreSQL tests 1/3 to 3/3 | `scripts/ci/go.sh postgres K/3` | the gateway, the money path and the analytics store against real services | `go` | 20 minute limit |
 | Prepare Go race compilation | `go test -race -c` | same-run compiled objects for the gateway and its dependencies, bound to the producer by digest | each selected race round | 8 minute limit |
 | Race | `scripts/ci/go.sh race-critical` at delivery and `race K/12` nightly | the tests under the race detector, with every service | `race` | not yet measured in this form ([budget](#time-budget)), 20 |
@@ -75,7 +78,7 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 - **A shared input selects everything:** `go.mod`, `go.sum`, a lock file, `.github/`, anything under `scripts/` but a script's own test.
 - **A path no rule names selects everything,** and the job's log says which path it was. Add its rule when you add a new kind of file.
 - Guides run the repository checks. README, release records, hosted documentation and deployment templates also select their Go consumers.
-- **Nightly regression on `main`.** The integrated diff selects the same delivery surfaces. The scheduled run exercises the complete regression matrix. If it catches a missed dependency, fix the selector with the regression.
+- **Extended regression on `main`.** The integrated diff selects the same delivery surfaces. A manual extended lab run exercises the complete lab regression matrix. If it catches a missed dependency, fix the selector with the regression.
 
 To change what a path selects, edit `scripts/ci-changes/rules.go` and its test (`scripts/ci-changes/main_test.go`).
 
@@ -188,8 +191,8 @@ A release is one pull request, one tag and one approval.
 
 1. **The release pull request** declares the version (`release/next-version` and the files the [release skill](../skills/release/SKILL.md) lists). Because it changes `release/next-version`, its run includes [the release build](#the-release-build) at that version.
 2. **Candidate qualification.** Changing `release/next-version` selects every area, the full static analysis, both browser suites and the critical race invariants. The nightly regression profile adds the complete race and fuzz rounds. The aggregate compares each job with the impact plan. Only an own-repository candidate PR earns the qualification marker.
-3. **Check, then tag.** `python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <commit>` must identify the candidate run. Then `git tag v<version> <commit> && git push origin v<version>`.
-4. **Approve.** `release.yml` checks the version and the evidence again, then its publish job waits in the `release` environment for a maintainer's approval. Approved, it publishes within about three minutes (measured: 2.4 to 4.5).
+3. **Check, then tag.** `gh workflow run release-preflight.yml --repo m7gtw/gateway-release-lab --ref main -f sha="$(git rev-parse HEAD)"` starts a read-only Linux preflight. Wait for the run named `Release evidence for <full-commit-sha>` to pass before tagging. Its summary identifies the candidate and integrated push. The publish job checks that same run and attempt again after approval. Wait for the push CI on the integrated SHA to pass, including the privacy check on its commit metadata. On protected main, a single-parent fast-forward of a complete candidate may reuse its PR qualification when the most recent run succeeded on that exact head and pre-push base. The push reruns hygiene, privacy and Semgrep. Changes under `.github/` or `scripts/`, changes to Go module or workspace manifests, a missing receipt or a failed API lookup select the ordinary push checks. Then `git tag v<version> <commit> && git push origin v<version>`.
+4. **Approve.** `release.yml` checks the version and the candidate evidence in parallel on separate read-only runners. Both verify the tagged commit’s ancestry before running project code. Its publish job waits in the `release` environment for a maintainer's approval. Approved, it publishes within about three minutes (measured: 2.4 to 4.5).
 
 `release.yml` builds and tests nothing. Its jobs:
 
@@ -269,7 +272,7 @@ Only the latest version receives fixes today. The workflows also accept a releas
 
 ## Publishing a release
 
-1. Declare the version in `release/next-version` (with the change log, the optional notes `release/notes/v<version>.md` and the other declarations the [release skill](../skills/release/SKILL.md) lists, when the release is a full one) in a change, integrated like any other. Its pull request's run builds, scans and records the release at that version, and the push to `main` runs every job on it; once that run ended, check both before tagging: `python3 scripts/release-evidence.py check --repository m7gtw/gateway --sha <commit>`.
+1. Declare the version in `release/next-version` (with the change log, the optional notes `release/notes/v<version>.md` and the other declarations the [release skill](../skills/release/SKILL.md) lists, when the release is a full one) in a change, integrated like any other. Its pull request's run builds, scans and records the release at that version, and the push to `main` runs every job on it; once that run ends, dispatch the read-only preflight and wait for success before tagging: `gh workflow run release-preflight.yml --repo m7gtw/gateway-release-lab --ref main -f sha="$(git rev-parse HEAD)"`.
 2. Tag that commit `v<version>` and push the tag. The version job refuses a tag that is not a release tag, whose version is not the one `release/next-version` declares at the commit, or on a commit that is on neither `main` nor the tag's release line. The evidence job requires the candidate PR, successful matrix members and a build record for the same SHA and version.
 3. The publish job waits for the approval in the `release` environment, then downloads the run's image archives, binaries and scan evidence and checks each against the record's digests before anything is pushed: the archive against the index digest (every blob, both platform manifests), the release files against `SHA256SUMS`'s, the SBOMs against theirs. It pushes exactly that index to `ghcr.io/<owner>/gateway:<version>` and checks that the registry reports the same digest. A version is pushed once: a tag that already exists with another digest stops the job.
 4. Only when the repository is public, the same job then signs that digest, attests both SBOMs and attaches GitHub's build provenance ([signatures](#signatures)).
