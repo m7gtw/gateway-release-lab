@@ -25,7 +25,7 @@ scripts)
   python3 scripts/test_gate_fix.py
   python3 scripts/test_normalize_mtimes.py
   go test ./scripts/go-coverage ./scripts/install-ci-tools
-  go test ./scripts/go-test-times ./scripts/check-integrated-ci
+  go test ./scripts/go-test-times ./scripts/check-integrated-ci ./scripts/release-record
   python3 -m unittest discover -s scripts -p test_test_services.py
   go test ./scripts/go-test-shards
   python3 -m unittest discover -s scripts -p test_deny_network.py
@@ -48,6 +48,7 @@ scripts)
   python3 scripts/test_publish_release_image.py
   GATEWAY_TEST_CHART_REGISTRY=1 go test -count=1 ./scripts/publish-release-chart
   python3 scripts/test_github_release.py
+  go test -count=1 ./scripts/github-release
   python3 scripts/test_release_assets.py
   python3 scripts/test_edition_build.py
   python3 scripts/test_inspect_image.py

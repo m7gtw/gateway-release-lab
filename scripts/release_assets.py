@@ -169,10 +169,13 @@ def read_file(path, what):
     return data
 
 
+COMPRESSION_LEVEL = 3
+
+
 def write_tar(path, entries, epoch):
     """entries: sorted (name, bytes, executable). No clock, user or host in the bytes."""
     with open(path, "wb") as raw:
-        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=9, mtime=0) as packed:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=COMPRESSION_LEVEL, mtime=0) as packed:
             with tarfile.open(fileobj=packed, mode="w", format=tarfile.USTAR_FORMAT) as tar:
                 for name, data, executable in entries:
                     info = tarfile.TarInfo(name)
@@ -184,13 +187,13 @@ def write_tar(path, entries, epoch):
 
 def write_zip(path, entries, epoch):
     when = time.gmtime(max(epoch, ZIP_EPOCH))[:6]
-    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=COMPRESSION_LEVEL) as archive:
         for name, data, executable in entries:
             info = zipfile.ZipInfo(name, date_time=when)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 3
             info.external_attr = (stat.S_IFREG | (0o755 if executable else 0o644)) << 16
-            archive.writestr(info, data, compresslevel=9)
+            archive.writestr(info, data, compresslevel=COMPRESSION_LEVEL)
 
 
 def write_sums(assets, names):
@@ -359,9 +362,9 @@ def finalize(assets, version, sums_sha256, sbom, sbom_sha256=None):
     return write_sums(assets, sorted([*listed, name])), True
 
 
-def record(assets, version):
+def record(assets, version, sums_sha256=None):
     assets = Path(assets)
-    verify(assets, version, final=True)
+    verify(assets, version, sums_sha256, final=True)
     signatures = sorted(p.name for p in assets.iterdir() if p.name.endswith(SIGNATURE))
     if signatures and signatures != sorted(n + SIGNATURE for n in signed_names(version)):
         raise AssetError("the signatures are incomplete: every archive and the checksums, or none")
@@ -383,6 +386,7 @@ def main(argv=None):
         p.add_argument("--assets", type=Path, required=True)
     sub.choices["verify"].add_argument("--sums-sha256")
     sub.choices["verify"].add_argument("--final", action="store_true")
+    sub.choices["record"].add_argument("--sums-sha256")
     sub.choices["finalize"].add_argument("--sums-sha256", required=True)
     sub.choices["finalize"].add_argument("--sbom", type=Path, required=True)
     sub.choices["finalize"].add_argument("--sbom-sha256", required=True)
@@ -405,7 +409,7 @@ def main(argv=None):
             print(f"SBOM: {int(changed)} added, 0 changed, 0 removed", file=sys.stderr)
             print(digest)
         elif args.command == "record":
-            json.dump(record(args.assets, args.version), sys.stdout, indent=2)
+            json.dump(record(args.assets, args.version, args.sums_sha256), sys.stdout, indent=2)
             print()
         elif args.command == "signed":
             print("\n".join(signed_names(check_version(args.version))))
