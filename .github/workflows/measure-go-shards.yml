@@ -1,0 +1,52 @@
+name: Measure Go test shards
+on:
+  push:
+    branches: [measure-go-shards]
+permissions: {}
+jobs:
+  go:
+    if: github.repository == 'm7gtw/gateway-release-lab'
+    name: Go tests ${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/3", "2/3", "3/3"]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          tools: helm kubectl
+          go-cache: go
+      - name: Run the unit shard with its network isolation
+        env:
+          SHARD: ${{ matrix.shard }}
+          GATEWAY_CONTENT_MTIMES: "1"
+        run: sh scripts/ci/go.sh unit --shard "$SHARD"
+      - name: Compare the measured shard with its previous inventory
+        env:
+          SHARD: ${{ matrix.shard }}
+          GOPROXY: "off"
+          GOTOOLCHAIN: local
+        run: |
+          set -euo pipefail
+          sh scripts/go-test-shards.sh --deny-network --list --shard "$SHARD" > "$RUNNER_TEMP/native.json"
+          python3 scripts/deny_network.py -- sh -c '"$DENYNET" python3 scripts/go-test-shards.py --list --shard "$1" > "$2"' sh "$SHARD" "$RUNNER_TEMP/reference.json"
+          for kind in reference native; do
+            jq -cSe -s '
+              select(length == 1) | .[0] |
+              select(.gateway_package == "github.com/m7gtw/gateway/internal/gateway" and
+                (.other_packages | type == "array" and all(.[]; type == "string")) and
+                (.groups | type == "array" and all(.[]; type == "array" and length > 0 and all(.[]; type == "string"))) and
+                (.group_numbers | type == "array") and (.group_total | type == "number") and
+                ((.groups | length) == (.group_numbers | length)) and
+                ((.other_packages | length) + (.groups | length) > 0))' \
+              "$RUNNER_TEMP/$kind.json" > "$RUNNER_TEMP/$kind.validated"
+          done
+          cmp "$RUNNER_TEMP/reference.validated" "$RUNNER_TEMP/native.validated"
+          jq -c '{packages:(.other_packages|length),groups:(.groups|length),functions:(.groups|flatten|length)}' "$RUNNER_TEMP/native.json"
