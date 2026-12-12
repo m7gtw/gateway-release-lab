@@ -4,6 +4,12 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-12
+
+### Changed
+
+- **Release qualification** (contributors): the release lab verifies the candidate commit, signs its artifacts and checks the staging installation.
+
 ## [0.1.6] - 2026-12-12
 
 ### Changed
@@ -158,7 +164,8 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 - Community Edition under the Apache License 2.0; the Enterprise Edition (the code under `ee/`) under the m7gtw Enterprise License, with a licence key in production ([editions](https://m7gtw.com/docs/operate/editions/)).
 - A multi-platform container image (linux/amd64 and linux/arm64), signed keyless with its SBOM and build provenance attested, and the Helm chart at the same version ([verifying a release image](https://m7gtw.com/docs/operate/operations/#verifying-a-release-image)).
 
-[Unreleased]: https://github.com/m7gtw/gateway-release-lab/compare/v0.1.6...HEAD
+[Unreleased]: https://github.com/m7gtw/gateway-release-lab/compare/v0.1.7...HEAD
+[0.1.7]: https://github.com/m7gtw/gateway-release-lab/compare/v0.1.6...v0.1.7
 [0.1.6]: https://github.com/m7gtw/gateway-release-lab/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/m7gtw/gateway/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/m7gtw/gateway/compare/v0.1.0...v0.1.4
