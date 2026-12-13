@@ -9,7 +9,7 @@ This page measures how much time the [trajectory strategy](/docs/features/auto-r
 - **No provider call is added.** The figures below made none.
 - The cost is the same order on the three APIs. Messages is slightly slower because each message's content blocks are read to find tool results.
 
-The gateway also reports this for your own traffic, per strategy, in `gateway_auto_route_decision_duration_seconds`.
+For your own traffic, the gateway reports this latency for each strategy in `gateway_auto_route_decision_duration_seconds`.
 
 ## Method
 
