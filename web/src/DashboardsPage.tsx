@@ -559,7 +559,7 @@ function WidgetEditor({
             type="button"
             className="icon-button"
             aria-label="Close"
-            title="Close widget editor"
+            title={libraryEntry ? "Close library widget editor" : "Close widget editor"}
             onClick={onClose}
           >
             <X size={18} />
