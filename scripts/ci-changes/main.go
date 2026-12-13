@@ -76,6 +76,7 @@ func run(root string, args []string, out, diag io.Writer) int {
 	opts := flag.NewFlagSet("ci-changes", flag.ContinueOnError)
 	opts.SetOutput(diag)
 	record := opts.Bool("verified-record", false, "select the completed record after verifying all site inputs")
+	verifyLabels := opts.Bool("verify-landing-labels", false, "require an isolated edit to canonical plain-text landing labels")
 	languages := opts.Bool("codeql", false, "select CodeQL languages for the changed paths")
 	allFiles := opts.Bool("all", false, "select every surface")
 	base := opts.String("base", "", "base commit")
@@ -170,7 +171,26 @@ func run(root string, args []string, out, diag io.Writer) int {
 			fmt.Fprintf(diag, "ci-changes: %q matches no rule: everything runs\n", p)
 		}
 	}
+	labels := landingLabels(root, *base, *head, paths)
+	if *verifyLabels {
+		if !labels || *profile != "" || *languages || *record {
+			fmt.Fprintln(diag, "expected an isolated edit to plain-text landing labels")
+			return 1
+		}
+		content := "labels"
+		if slices.ContainsFunc(paths, measuredPage) {
+			content = "figures"
+		} else if len(paths) > 1 {
+			content = "docs"
+		}
+		fmt.Fprintln(out, content)
+		return 0
+	}
 	if *languages {
+		if labels {
+			fmt.Fprint(out, "go=false\njs=false\n")
+			return 0
+		}
 		if err := writeCodeQL(out, paths); err != nil {
 			fmt.Fprintln(diag, err)
 			return 1
@@ -179,10 +199,18 @@ func run(root string, args []string, out, diag io.Writer) int {
 	}
 	if *profile != "" {
 		policy := s.plan(paths, *profile == "extended", func(p string) bool { info, err := tree.Stat(p); return err == nil && info.Mode().IsRegular() })
+		if labels && *profile == "delivery" {
+			policy.LandingLabels = true
+			policy.LandingDocs = len(paths) > 1
+			policy.Contracts = false
+			policy.StaticParts = []string{}
+			policy.UnitParts = []string{"landing"}
+		}
 		if *record {
 			// Both generated blobs were compared on the trusted base. Use the
 			// existing content-only security policy for this reconstruction.
 			policy.Prose = true
+			policy.Contracts = false
 			policy.StaticParts = []string{}
 			policy.UnitParts = []string{}
 		}

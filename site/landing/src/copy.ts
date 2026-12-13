@@ -51,8 +51,6 @@ export const COPY = {
     title: "All your AI traffic, in plain sight.",
     lead: "One OpenAI-compatible API for every provider: routing, budgets, guardrails and costed traces, on your own infrastructure.",
     primary: "Run the quickstart",
-    secondary: "Explore the gateway benchmark",
-    tour: "Watch the tour",
     // The request path, the README's diagram: its words, and one
     // accessible name for the whole drawing.
     path: {

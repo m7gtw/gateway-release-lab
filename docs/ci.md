@@ -64,6 +64,8 @@ Each job is one command. "When" says whether a pull request runs it: `always`, o
 
 ### What a pull request runs
 
+The two escaped hero link labels live in `site/landing/src/hero-labels.json`. An isolated edit between two regular, canonical label documents runs the site build, both browser shards, landing units, public content rules, privacy and secret checks, dependency review and Semgrep. Go platform scans and CodeQL source analysis run on their usual inputs. A protected push can reuse the passing pull request after checking both Git blobs again on its trusted base. The same checks accept edits to existing, isolated paragraphs in measured pages or published Markdown content alongside the labels. Those edits also require documentation coverage, links, and verification of generated figures where applicable. Front matter, markup, and changes to code or shared build inputs follow the ordinary selection.
+
 `scripts/ci-changes` matches every changed path against its table in `scripts/ci-changes/rules.go`, first match wins, and prints the areas:
 
 | Area | Selected by a change under | Jobs |

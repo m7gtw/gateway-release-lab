@@ -26,7 +26,7 @@ esac
 shift
 ci_go_toolchain
 case "$round" in
-unit|postgres|race|race-changed|race-critical)
+unit|race|race-changed|race-critical)
   command -v helm >/dev/null && command -v kubectl >/dev/null || { echo "missing pinned helm or kubectl" >&2; exit 1; }
   ;;
 esac

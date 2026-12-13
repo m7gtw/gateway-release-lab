@@ -10,8 +10,12 @@ func TestScopedPushEvidence(t *testing.T) {
 	const repo = "org/gateway"
 	base := strings.Repeat("b", 40)
 	type object = map[string]any
-	for _, scope := range []string{"docs", "landing", "console", "backend", "record"} {
-		for _, bad := range []string{"", "absent surface verdict", "wrong base", "missing matrix validation", "missing mandatory job", "not a release proof"} {
+	for _, scope := range []string{"docs", "landing", "landing-labels", "console", "backend", "record"} {
+		badCases := []string{"", "absent surface verdict", "wrong base", "missing matrix validation", "missing mandatory job", "not a release proof"}
+		if scope == "landing-labels" {
+			badCases = append(badCases, "missing landing step", "skipped landing step", "missing docs step", "missing figures step", "unknown content", "plain label proof", "plain docs proof")
+		}
+		for _, bad := range badCases {
 			t.Run(scope+"/"+bad, func(t *testing.T) {
 				ref := func(name, id string) object { return object{"ref": name, "sha": id, "repo": object{"full_name": repo}} }
 				pr := object{"number": 8, "base": ref("main", base), "head": ref("feature", sha), "merged_at": "2026-12-12T12:00:00Z", "merge_commit_sha": sha}
@@ -32,7 +36,7 @@ func TestScopedPushEvidence(t *testing.T) {
 				if scope == "record" {
 					steps = append(steps, object{"name": "Verified signed record for PR 8 on " + base + " at " + sha, "status": "completed", "conclusion": "success"})
 				}
-				extra := map[string][]string{"record": {}, "backend": {"Go tests 1/3", "Go tests 2/3", "Go tests 3/3", "PostgreSQL tests 1/3", "PostgreSQL tests 2/3", "PostgreSQL tests 3/3", "Guards 1", "Guards 2", "Race critical", "Release build", "Security scan 1/2", "Security scan 2/2"}, "docs": {"Site build", "Browser site 1/1"}, "landing": {"Site build", "Browser site 1/2", "Browser site 2/2", "Unit web", "Security scan 1/2", "Security scan 2/2"}, "console": {"Unit console", "Browser console 1/3", "Browser console 2/3", "Browser console 3/3", "Security scan 1/2", "Security scan 2/2", "Release build"}}
+				extra := map[string][]string{"landing-labels": {"Site build", "Browser site 1/2", "Browser site 2/2", "Landing label checks"}, "record": {}, "backend": {"Go tests 1/3", "Go tests 2/3", "Go tests 3/3", "PostgreSQL tests 1/3", "PostgreSQL tests 2/3", "PostgreSQL tests 3/3", "Guards 1", "Guards 2", "Race critical", "Release build", "Security scan 1/2", "Security scan 2/2"}, "docs": {"Site build", "Browser site 1/1"}, "landing": {"Site build", "Browser site 1/2", "Browser site 2/2", "Unit web", "Security scan 1/2", "Security scan 2/2"}, "console": {"Unit console", "Browser console 1/3", "Browser console 2/3", "Browser console 3/3", "Security scan 1/2", "Security scan 2/2", "Release build"}}
 				jobs = append(jobs, extra[scope]...)
 				if bad == "missing mandatory job" {
 					jobs = jobs[:len(jobs)-1]
@@ -42,6 +46,20 @@ func TestScopedPushEvidence(t *testing.T) {
 					j := object{"name": name, "run_id": 77, "id": int64(100 + i), "run_attempt": 1, "status": "completed", "conclusion": "success"}
 					if name == "CI" {
 						j["steps"] = steps
+					}
+					if name == "Site build" && scope == "landing-labels" && bad != "missing landing step" {
+						conclusion := "success"
+						if bad == "skipped landing step" {
+							conclusion = "skipped"
+						}
+						siteSteps := []object{{"name": "Unit landing", "status": "completed", "conclusion": conclusion}}
+						if bad != "missing docs step" && bad != "plain label proof" {
+							siteSteps = append(siteSteps, object{"name": "Verify documents and release links", "status": "completed", "conclusion": "success"})
+						}
+						if bad != "missing figures step" && bad != "plain docs proof" && bad != "plain label proof" {
+							siteSteps = append(siteSteps, object{"name": "Check published figures against the recorded measurements", "status": "completed", "conclusion": "success"})
+						}
+						j["steps"] = siteSteps
 					}
 					if name == hygieneJob {
 						j["steps"] = []object{
@@ -73,8 +91,21 @@ func TestScopedPushEvidence(t *testing.T) {
 				if bad == "not a release proof" {
 					mode = "release"
 				}
-				candidate, err := integratedRange(api, repo, base, sha, "main", mode)
-				if bad == "" && (err != nil || candidate.ID != 77) || bad != "" && err == nil {
+				content := ""
+				if mode == "landing-labels" {
+					content = "figures"
+					switch bad {
+					case "unknown content":
+						content = "unexpected"
+					case "plain label proof":
+						content = "labels"
+					case "plain docs proof":
+						content = "docs"
+					}
+				}
+				candidate, err := integratedRange(api, repo, base, sha, "main", mode, content)
+				want := bad == "" || bad == "plain docs proof" || bad == "plain label proof"
+				if want && (err != nil || candidate.ID != 77) || !want && err == nil {
 					t.Fatal(candidate, err)
 				}
 			})
