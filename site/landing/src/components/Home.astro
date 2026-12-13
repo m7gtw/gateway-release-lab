@@ -4,6 +4,7 @@
 import { COPY, pagePath, QUICKSTART, BENCHMARKS, EDITIONS, LEADERBOARD, CONTACT_EMAIL } from "../copy";
 import { ours, fmt } from "../benchmark";
 import { VIDEO } from "../video";
+import HeroLabel from "./HeroLabel.astro";
 import RequestPath from "./RequestPath.astro";
 
 const t = COPY;
@@ -21,9 +22,9 @@ const mib = fmt(Math.round(ours.mib * 10) / 10);
         <p class="c-hero-lead">{t.hero.lead}</p>
         <div class="c-hero-cta">
           <a class="c-f" href={QUICKSTART} data-m7-cta="hero-quickstart" data-m7-location="hero">{t.hero.primary}</a>
-          <a class="c-lb" href="#performance" data-m7-cta="hero-benchmark" data-m7-location="hero">{t.hero.secondary}</a>
+          <a class="c-lb" href="#performance" data-m7-cta="hero-benchmark" data-m7-location="hero"><HeroLabel name="secondary" /></a>
         </div>
-        {VIDEO && <a class="c-hero-tour" href="#video" data-m7-tour-open aria-haspopup="dialog" data-m7-cta="hero-tour" data-m7-location="hero"><span class="c-play" aria-hidden="true"><svg width="14" height="16" viewBox="0 0 12 14"><path d="M1 1.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L2.2.5A.8.8 0 0 0 1 1.2z" fill="currentColor"/></svg></span><span>{t.hero.tour}</span></a>}
+        {VIDEO && <a class="c-hero-tour" href="#video" data-m7-tour-open aria-haspopup="dialog" data-m7-cta="hero-tour" data-m7-location="hero"><span class="c-play" aria-hidden="true"><svg width="14" height="16" viewBox="0 0 12 14"><path d="M1 1.2v11.6a.8.8 0 0 0 1.2.7l9.3-5.8a.8.8 0 0 0 0-1.4L2.2.5A.8.8 0 0 0 1 1.2z" fill="currentColor"/></svg></span><span><HeroLabel name="tour" /></span></a>}
       </div>
       <div class="c-hero-art">
         <div class="c-botbig c-m7w"><svg class="c-m7s" role="img" aria-label="m7"><use href="#c-bot"></use></svg><svg class="c-m7l" data-m7-live="hero" role="img" aria-label="m7"></svg><span class="c-m7t" role="img" aria-label="m7"><span class="c-m7tf"><svg class="c-m7tb" aria-hidden="true"><use href="#c-bot-b"></use></svg><span class="c-m7tg"><svg class="c-m7te" aria-hidden="true"><use href="#c-bot-e"></use></svg></span></span></span></div>

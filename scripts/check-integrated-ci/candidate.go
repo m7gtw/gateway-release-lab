@@ -44,12 +44,26 @@ func qualifiedPR(api query, repo, base, head, branch string) (int64, error) {
 }
 
 func integratedCandidate(api query, repo, base, head, branches string) (run, error) {
-	return integratedRange(api, repo, base, head, branches, "release")
+	return integratedRange(api, repo, base, head, branches, "release", "")
 }
 
 const hygieneJob = "Secrets, commit and description rules, actionlint"
 
-func integratedRange(api query, repo, base, head, branches, scope string) (run, error) {
+func integratedRange(api query, repo, base, head, branches, scope, content string) (run, error) {
+	var siteSteps []string
+	if scope == "landing-labels" {
+		siteSteps = []string{"Unit landing"}
+		switch content {
+		case "figures":
+			siteSteps = append(siteSteps, "Check published figures against the recorded measurements")
+			fallthrough
+		case "docs":
+			siteSteps = append(siteSteps, "Verify documents and release links")
+		case "labels":
+		default:
+			return run{}, errors.New("missing or unknown landing content proof")
+		}
+	}
 	if !repositoryPattern.MatchString(repo) || !commitPattern.MatchString(head) || !commitPattern.MatchString(base) || head == base {
 		return run{}, errors.New("invalid candidate range")
 	}
@@ -92,6 +106,8 @@ func integratedRange(api query, repo, base, head, branches, scope string) (run, 
 			// Only the two reconstructed record files changed.
 		case "docs":
 			jobs = append(jobs, "Site build", "Browser site 1/1")
+		case "landing-labels":
+			jobs = append(jobs, "Landing label checks", "Site build", "Browser site 1/2", "Browser site 2/2")
 		case "landing":
 			jobs = append(jobs, "Site build", "Browser site 1/2", "Browser site 2/2", "Unit web", "Security scan 1/2", "Security scan 2/2")
 		case "backend":
@@ -106,12 +122,12 @@ func integratedRange(api query, repo, base, head, branches, scope string) (run, 
 			receipts = append(receipts, fmt.Sprintf("Verified signed record for PR %d on %s at %s", pr.Number, base, head))
 		}
 	}
-	return candidateEvidence(api, repo, head, pr.Head.Ref, jobs, receipts)
+	return candidateEvidence(api, repo, head, pr.Head.Ref, jobs, receipts, siteSteps)
 }
 
 // candidateEvidence selects the newest candidate for this exact source. The
 // branch restriction and base receipt are needed when reusing a PR after merge.
-func candidateEvidence(api query, repo, head, branch string, requiredJobs, requiredSteps []string) (run, error) {
+func candidateEvidence(api query, repo, head, branch string, requiredJobs, requiredSteps, siteSteps []string) (run, error) {
 	if !repositoryPattern.MatchString(repo) || !commitPattern.MatchString(head) {
 		return run{}, errors.New("invalid candidate repository or commit")
 	}
@@ -150,6 +166,9 @@ func candidateEvidence(api query, repo, head, branch string, requiredJobs, requi
 	}
 	if latestJobs["CI"].Attempt != latest.Attempt {
 		return run{}, errors.New("aggregate result is from an earlier attempt")
+	}
+	if err := requireSteps(latestJobs["Site build"], siteSteps); err != nil {
+		return run{}, err
 	}
 	if err := requireSteps(latestJobs[hygieneJob], []string{"Secret scan (history, index and working tree)", "actionlint"}); err != nil {
 		return run{}, err
