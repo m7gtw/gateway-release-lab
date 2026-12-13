@@ -57,6 +57,16 @@ func TestCacheHitSavingsMigrationPostgres(t *testing.T) {
 			t.Fatalf("run %d: the upgraded event changed: %+v, was %+v (%v)", run, after, before, err)
 		}
 	}
+	const migratedTypes = `SELECT pg_typeof(saved_cost_usd)::text, pg_typeof(saved_latency_ms)::text, pg_typeof(cache_saving)::text
+	  FROM gateway_usage_events WHERE request_id = 'previous-release'`
+	var costType, latencyType, detailType string
+	if err := s.pool.QueryRow(ctx, migratedTypes).Scan(&costType, &latencyType, &detailType); err != nil {
+		t.Fatal(err)
+	}
+	if costType != "numeric" || latencyType != "bigint" || detailType != "jsonb" {
+		t.Fatalf("migration 447 saving column types: got %s, %s, %s", costType, latencyType, detailType)
+	}
+
 	// A hit with a saving, written twice.
 	cost, latency, first := "0.000005", int64(36), int64(13)
 	hit := UsageEvent{At: at.Add(time.Minute), RequestID: "a-hit", TraceID: "0123456789abcdef0123456789abcdef", Principal: "p", KeyID: "k", Team: "t", Operation: "chat", Model: "m", Provider: "a", Status: 200, DurationMS: 4, CacheKind: "exact", AvoidedInputTokens: &in, AvoidedOutputTokens: &out,

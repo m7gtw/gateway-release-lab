@@ -91,3 +91,5 @@ Answers stored from then on carry their record. The flag is off by default and i
 Shipped in [m7gtw 0.1.6](https://github.com/m7gtw/gateway/releases/tag/v0.1.6).
 
 Verified in the [0.1.8 staging release](https://github.com/m7gtw/gateway-release-lab/releases/tag/v0.1.8).
+
+Shipped in [m7gtw 0.1.9](https://github.com/m7gtw/gateway-release-lab/releases/tag/v0.1.9).

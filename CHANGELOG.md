@@ -4,6 +4,12 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-13
+
+### Changed
+
+- **Verify the staged gateway build** (operators): CLI help and the [deployment instructions](https://m7gtw.com/docs/reference/cli/) identify the source revision. This release requalifies [cache groups](https://m7gtw.com/blog/cache-groups-one-suite-one-set-of-recordings/), [cache-hit savings](https://m7gtw.com/blog/cache-hit-savings-what-the-avoided-call-cost/), [cache-only requests](https://m7gtw.com/blog/cache-only-requests-replay-and-never-spend/) against the running gateway.
+
 ## [0.1.8] - 2026-12-12
 
 ### Added
@@ -189,3 +195,5 @@ Every notable change to m7gtw, in the [Keep a Changelog](https://keepachangelog.
 [0.0.1]: https://github.com/m7gtw/gateway/releases/tag/v0.0.1
 
 [0.1.8]: https://github.com/m7gtw/gateway-release-lab/compare/v0.1.7...v0.1.8
+
+[0.1.9]: https://github.com/m7gtw/gateway-release-lab/compare/v0.1.8...v0.1.9

@@ -15,7 +15,7 @@ import (
 // the Go toolchain's VCS stamp, when the build had one. That stamp covers the
 // whole Git working tree the build ran in.
 var (
-	version  = "0.1.8"
+	version  = "0.1.9"
 	revision = ""
 	// modified is "true" or "false" when the builder states it at link time
 	// (the image build, which has no .git); empty defers to the VCS stamp.
@@ -31,7 +31,7 @@ var commands = map[string]bool{"validate": true, "edition": true, "keygen": true
 // text. The executable and its commands keep their machine names.
 const productName = "m7gtw"
 
-const usage = productName + ", a self-hosted AI gateway\nusage: gateway [validate|edition|keygen|healthcheck|version|migrate [--check]|reencrypt (--check|--apply --offline)|content-rewrap (--check|--apply [--unused-current-key])|native-mfa-reset --principal <id> --apply|source-of-truth (--plan|--apply <digest>)|import-identities --file <path> (--dry-run|--apply)|audit-verify [--expect <seq>:<sha256>] [--expect-anchor <seq>:<sha256>]|topics <command>|antigravity [--serve | -- <agy arguments>]]\nRun gateway version to print the build revision as JSON.\n"
+const usage = productName + ", a self-hosted AI gateway\nusage: gateway [validate|edition|keygen|healthcheck|version|migrate [--check]|reencrypt (--check|--apply --offline)|content-rewrap (--check|--apply [--unused-current-key])|native-mfa-reset --principal <id> --apply|source-of-truth (--plan|--apply <digest>)|import-identities --file <path> (--dry-run|--apply)|audit-verify [--expect <seq>:<sha256>] [--expect-anchor <seq>:<sha256>]|topics <command>|antigravity [--serve | -- <agy arguments>]]\nRun gateway version to print the source revision as JSON.\n"
 
 // refuseArguments rejects an unknown command or extra arguments before any
 // environment is read, so `gateway --help` or a typo never starts the server.
