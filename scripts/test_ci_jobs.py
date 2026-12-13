@@ -141,6 +141,31 @@ class RequiredCheck(unittest.TestCase):
             done = subprocess.run([sys.executable, "-I", "-c", rule], env=env, capture_output=True, text=True)
             self.assertEqual(done.returncode == 0, result == "success", done.stderr)
 
+    def test_landing_verdict_requires_the_schema_job_and_landing_unit_step(self):
+        jobs = jobs_of(WORKFLOW)
+        rule = textwrap.dedent(jobs["ci"].split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
+        selected = {"qualified-push", "changes", "hygiene", "semgrep", "dependency-review",
+                    "private-lists", "site", "browser-site", "landing-labels"}
+        for step, schema, docs, figures in (
+                ("success", "success", "success", "success"), ("skipped", "success", "success", "success"),
+                ("", "success", "success", "success"), ("failure", "success", "success", "success"),
+                ("success", "skipped", "success", "success"), ("success", "success", "skipped", "success"),
+                ("success", "success", "success", "skipped")):
+            with self.subTest(step=step, schema=schema, docs=docs, figures=figures):
+                reports = {name: {"result": "success" if name in selected else "skipped"}
+                           for name in jobs if name != "ci"}
+                reports["site"]["outputs"] = {"landing-unit": step, "document-checks": docs, "figure-checks": figures}
+                reports["landing-labels"]["result"] = schema
+                policy = dict(landing_labels=True, landing_docs=True, performance_tables=True, prose=False, extended=False, contracts=False,
+                              unit_parts=["landing"], static_parts=[])
+                plan = dict.fromkeys(("go", "console", "build", "candidate", "fuzz"), "false")
+                plan.update(site="true", race="[]", policy=json.dumps(policy))
+                reports["changes"]["outputs"] = plan
+                env = dict(os.environ, RESULTS=json.dumps(reports), EVENT="pull_request",
+                           OWN_PR="true", BOT_PR="false")
+                done = subprocess.run([sys.executable, "-I", "-c", rule], env=env, capture_output=True, text=True)
+                self.assertEqual(done.returncode == 0, step == schema == docs == figures == "success", done.stderr)
+
     def test_race_verdict_requires_compilation_only_for_the_full_matrix(self):
         jobs = jobs_of(WORKFLOW)
         rule = textwrap.dedent(jobs["ci"].split("python3 -I - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])

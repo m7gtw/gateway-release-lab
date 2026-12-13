@@ -68,6 +68,7 @@ jobs:
       closure: ${{ steps.record.outputs.verified }}
       run: ${{ steps.reuse.outputs.run }}
       kind: ${{ steps.reuse.outputs.kind }}
+      label-proof: ${{ steps.reuse.outputs.label-proof }}
       candidate: ${{ steps.reuse.outputs.candidate }}
       policy: ${{ steps.reuse.outputs.policy }}
       off: ${{ steps.reuse.outputs.off }}
@@ -164,9 +165,9 @@ jobs:
             kind=
             while IFS= read -r -d '' file; do
               case "$file" in
-                docs/*.md|docs-site/src/content/docs/*.md|docs-site/public/*.md) surface=docs ;;
+                docs/*.md|docs-site/src/content/docs/*.md|docs-site/public/*.md) surface=site ;;
                 site/landing/src/content/*) exit 0 ;;
-                site/landing/src/*) surface=landing ;;
+                site/landing/src/*) surface=site ;;
                 internal/gateway/*.go) surface=backend ;;
                 web/src/m7/*) exit 0 ;;
                 web/src/*) surface=console ;;
@@ -195,9 +196,22 @@ jobs:
         run: |
           set -euo pipefail
           kind=$KIND
+          if [[ "$kind" == site ]]; then
+            if content=$(GOWORK=off GOTOOLCHAIN=local go run -mod=readonly ./scripts/ci-changes --verify-landing-labels --base "$BASE" --head "$GITHUB_SHA"); then
+              kind=landing-labels
+              echo 'label-proof=true' >> "$GITHUB_OUTPUT"
+            elif git diff --quiet "$BASE" "$GITHUB_SHA" -- site/landing; then
+              kind=docs
+            elif git diff --quiet "$BASE" "$GITHUB_SHA" -- docs docs-site; then
+              kind=landing
+            else
+              exit 0
+            fi
+          fi
           args=()
           candidate=true
           if [[ "$kind" != release ]]; then args=(--surface "$kind"); candidate=false; fi
+          if [[ "$kind" == landing-labels ]]; then args+=(--landing-content "$content"); fi
           if run=$(GOWORK=off GOTOOLCHAIN=local go run -mod=readonly ./scripts/check-integrated-ci \
               --candidate-base "$BASE" --repository "$REPO" --sha "$GITHUB_SHA" --branches main "${args[@]}") && [[ "$run" =~ ^[1-9][0-9]*$ ]]; then
             # These tests already passed in the full PR. The push always runs
@@ -251,7 +265,14 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha || inputs.base || github.event.before }}
           RECORD: ${{ needs.qualified-push.outputs.closure }}
+          LABEL_RECEIPT_MISSING: ${{ needs.qualified-push.outputs.label-proof == 'true' }}
         run: |
+          # A protected push whose exact label PR evidence is unavailable
+          # qualifies the full delivery selection on the integrated revision.
+          if [[ "$LABEL_RECEIPT_MISSING" == true ]]; then
+            go run ./scripts/ci-changes --profile "$PROFILE" --all | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Branch creation and rewritten push history have no comparable base.
           if [ "$EVENT" = push ] && ! git merge-base --is-ancestor "$BASE" HEAD 2>/dev/null; then BASE=; fi
           if [ "$EVENT" = pull_request ] || [ -n "$BASE" ]; then
@@ -423,6 +444,33 @@ jobs:
           sha256: ${{ needs.scanner-tools.outputs.sha256 }}
       - name: scripts/ci/unit.sh
         run: sh scripts/ci/unit.sh scripts
+
+  landing-labels:
+    name: Landing label checks
+    needs: changes
+    if: fromJSON(needs.changes.outputs.policy).landing_labels
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Check the label schema and public content rules
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || inputs.base || github.event.before }}
+        run: |
+          go run ./scripts/ci-changes --verify-landing-labels --base "$BASE" --head HEAD
+          python3 scripts/check-public-tree.py
+          python3 scripts/check-product-name.py
+          python3 scripts/check-engine-names.py
 
   unit-frontend:
     name: Unit ${{ contains(fromJSON(needs.changes.outputs.policy).unit_parts, 'web') && 'web' || 'console' }}
@@ -781,6 +829,10 @@ jobs:
 
   site:
     name: Site build
+    outputs:
+      landing-unit: ${{ steps.landing-unit.outcome }}
+      document-checks: ${{ steps.document-checks.outcome }}
+      figure-checks: ${{ steps.figure-checks.outcome }}
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-24.04
@@ -845,15 +897,17 @@ jobs:
             fi
           done < "$RUNNER_TEMP/changed-pages"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: fromJSON(needs.changes.outputs.policy).prose
+        if: (fromJSON(needs.changes.outputs.policy).prose || fromJSON(needs.changes.outputs.policy).landing_docs)
         with:
           go-version-file: go.mod
           cache: false
       - name: Check published figures against the recorded measurements
-        if: fromJSON(needs.changes.outputs.policy).prose && fromJSON(needs.changes.outputs.policy).performance_tables
+        id: figure-checks
+        if: (fromJSON(needs.changes.outputs.policy).prose || fromJSON(needs.changes.outputs.policy).landing_docs) && fromJSON(needs.changes.outputs.policy).performance_tables
         run: go run ./scripts/render-performance-table --check guardrail-latency judge-guardrails trajectory-routing
       - name: Verify documents and release links
-        if: fromJSON(needs.changes.outputs.policy).prose
+        id: document-checks
+        if: (fromJSON(needs.changes.outputs.policy).prose || fromJSON(needs.changes.outputs.policy).landing_docs)
         run: |
           python3 scripts/check-public-tree.py
           python3 scripts/check-product-name.py
@@ -862,7 +916,10 @@ jobs:
           python3 scripts/verify-docs.py
           python3 scripts/check-docs-coverage.py
           node --test docs-site/test/*.test.mjs
-          npm --prefix site/landing test
+      - name: Unit landing
+        id: landing-unit
+        if: fromJSON(needs.changes.outputs.policy).prose || contains(fromJSON(needs.changes.outputs.policy).unit_parts, 'landing')
+        run: npm --prefix site/landing test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ github.event_name == 'pull_request' && format('checked-site-pr-{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || 'checked-site' }}
@@ -1023,7 +1080,7 @@ jobs:
   security-scan:
     name: Security scan ${{ matrix.part }}
     needs: [changes, scanner-tools]
-    if: ${{ !needs.changes.outputs.reused && !fromJSON(needs.changes.outputs.policy).prose }}
+    if: ${{ !needs.changes.outputs.reused && !fromJSON(needs.changes.outputs.policy).prose && !fromJSON(needs.changes.outputs.policy).landing_labels }}
     strategy:
       fail-fast: false
       matrix:
@@ -1502,6 +1559,7 @@ jobs:
       - private-lists
       - semgrep
       - security-scan
+      - landing-labels
       - scanner-tools
       - dependency-review
       - release-image
@@ -1544,11 +1602,23 @@ jobs:
               sys.exit("The selection differs from the independent push receipt")
           kind = needs.get("qualified-push", {}).get("outputs", {}).get("kind", "")
           if receipt and (os.environ.get("PROTECTED_PUSH") != "true" or not receipt.isascii() or not receipt.isdecimal() or
-                          kind not in ("release", "docs", "landing", "console", "backend", "record") or flag("candidate") != (kind == "release")):
+                          kind not in ("release", "docs", "landing", "landing-labels", "console", "backend", "record") or flag("candidate") != (kind == "release")):
               sys.exit("Invalid integrated candidate receipt")
           if not receipt:
               expected.add("semgrep")
-          if not policy["prose"] and not receipt:
+          if policy.get("landing_docs"):
+              outputs = needs.get("site", {}).get("outputs", {})
+              if not policy.get("landing_labels") or outputs.get("document-checks") != "success":
+                  sys.exit("The selected documentation checks did not pass")
+              if policy["performance_tables"] and outputs.get("figure-checks") != "success":
+                  sys.exit("The selected figure checks did not pass")
+          if policy.get("landing_labels"):
+              if receipt or policy["extended"] or policy["prose"] or policy["contracts"] or policy["unit_parts"] != ["landing"] or policy["static_parts"] or not flag("site") or any(flag(k) for k in ("go","console","build","candidate")):
+                  sys.exit("Invalid landing label selection")
+              if needs.get("site", {}).get("outputs", {}).get("landing-unit") != "success":
+                  sys.exit("The selected landing unit step did not pass")
+              expected.add("landing-labels")
+          if not policy["prose"] and not policy.get("landing_labels") and not receipt:
               expected.add("security-scan")
           static = policy["static_parts"]
           if static not in ([], ["checks"], ["checks", "go", "deprecated"]):
@@ -1558,10 +1628,12 @@ jobs:
           if "deprecated" in static:
               expected.add("static-deprecated")
           parts = policy["unit_parts"]
-          if not isinstance(parts, list) or any(part not in ("scripts", "console", "web") for part in parts):
+          if not isinstance(parts, list) or any(part not in ("scripts", "console", "web", "landing") for part in parts):
               sys.exit("Invalid unit test selection")
           if len(set(parts)) != len(parts) or {"console", "web"}.issubset(parts):
               sys.exit("Duplicate frontend or unit test selection")
+          if "landing" in parts and (not policy.get("landing_labels") or parts != ["landing"]):
+              sys.exit("Landing units require an isolated label edit")
           if "scripts" in parts:
               expected.add("unit")
           if {"console", "web"}.intersection(parts):

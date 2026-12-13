@@ -143,6 +143,8 @@ func measuredPage(name string) bool {
 }
 
 type policy struct {
+	LandingDocs       bool     `json:"landing_docs"`
+	LandingLabels     bool     `json:"landing_labels"`
 	PerformanceTables bool     `json:"performance_tables"`
 	Prose             bool     `json:"prose"`
 	HasBlog           bool     `json:"has_blog"`

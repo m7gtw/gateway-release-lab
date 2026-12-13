@@ -228,6 +228,18 @@ func TestCommand(t *testing.T) {
 	if invoke("--base", post, "--head", post) != 0 {
 		t.Fatal(diag.String())
 	}
+	file("RELEASED.md")
+	file("scripts/release-content-baseline.json")
+	g("add", ".")
+	g("commit", "-qm", "record")
+	const inactive = "go=false\nconsole=false\nsite=false\nbuild=false\nrace=[]\nrace_packages=\nfuzz=false\neditorial=false\ncandidate=false\n"
+	if invoke("--verified-record", "--profile", "delivery", "--base", "HEAD^") != 0 ||
+		!strings.Contains(out.String(), `"contracts":false`) || !strings.HasSuffix(out.String(), inactive) {
+		t.Fatal(out.String(), diag.String())
+	}
+	if invoke("--profile", "delivery", "--base", "HEAD^") != 0 || !strings.Contains(out.String(), `"contracts":true`) {
+		t.Fatal("unverified record must keep the regular contract gate", out.String(), diag.String())
+	}
 }
 
 func TestPublishedMeasurementsAndTwins(t *testing.T) {

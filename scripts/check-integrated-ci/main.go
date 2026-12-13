@@ -163,6 +163,7 @@ func execute(ctx context.Context, args []string, out io.Writer) error {
 	}
 	f := flag.NewFlagSet("check-integrated-ci", flag.ContinueOnError)
 	base := f.String("candidate-base", "", "verify full PR qualification against this pre-push base")
+	content := f.String("landing-content", "", "the trusted label proof: labels, docs or figures")
 	scope := f.String("surface", "", "verify a scoped PR against a protected main base")
 	repo := f.String("repository", "", "GitHub owner/repository")
 	sha := f.String("sha", "", "tagged commit")
@@ -173,11 +174,14 @@ func execute(ctx context.Context, args []string, out io.Writer) error {
 	if f.NArg() != 0 {
 		return errors.New("unexpected arguments")
 	}
+	if *content != "" && *scope != "landing-labels" {
+		return errors.New("landing content requires the landing label scope")
+	}
 	if *scope != "" {
-		if *base == "" || *branches != "main" || (*scope != "docs" && *scope != "landing" && *scope != "console" && *scope != "backend" && *scope != "record") {
+		if *base == "" || *branches != "main" || (*scope != "docs" && *scope != "landing" && *scope != "landing-labels" && *scope != "console" && *scope != "backend" && *scope != "record") {
 			return errors.New("invalid surface qualification request")
 		}
-		r, err := integratedRange(github(ctx), *repo, *base, *sha, *branches, *scope)
+		r, err := integratedRange(github(ctx), *repo, *base, *sha, *branches, *scope, *content)
 		if err != nil {
 			return err
 		}

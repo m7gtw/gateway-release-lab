@@ -1,0 +1,8 @@
+---
+import labels from "../hero-labels.json";
+interface Props {
+  name: keyof typeof labels;
+}
+const { name } = Astro.props;
+---
+{labels[name]}
