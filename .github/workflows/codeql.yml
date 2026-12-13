@@ -77,14 +77,139 @@ jobs:
           fi
           printf '%s\n' "$result" >> "$GITHUB_OUTPUT"
 
-  analyze:
+  original:
+    name: Capture complete Go analysis
+    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && github.run_attempt == 1 && needs.scope.outputs.go == 'true' && ((github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'candidate-0.1.9-full' || startsWith(github.event.pull_request.head.ref, 'measure-backend-'))) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected)) }}
     needs: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true # the required analyzer runs from source if capture fails
+    permissions:
+      contents: read
+      actions: read # locate the completed PR analysis and its immutable artifact
+      pull-requests: read # match the integrated commit to its originating PR
+      security-events: read # check which analysis GitHub processed for the PR
+    outputs:
+      artifact: ${{ steps.keep.outputs.artifact-id || steps.proof.outputs.artifact }}
+      digest: ${{ steps.keep.outputs.artifact-digest || steps.proof.outputs.digest }}
+    steps:
+      - name: Select the internal candidate or a protected integration
+        id: base
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ "$BASE" =~ ^[a-f0-9]{40}$ && "$BASE" != 0000000000000000000000000000000000000000 ]]; then
+            echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push' && steps.base.outputs.base != ''
+        with:
+          ref: ${{ steps.base.outputs.base }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: verifier
+      - name: Prove a prior upload on this exact integrated tree
+        id: proof
+        if: github.event_name == 'push' && steps.base.outputs.base != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ steps.base.outputs.base }}
+        working-directory: verifier
+        run: |
+          if result=$(bash scripts/codeql-original/prove.sh "$GITHUB_SHA" "$BASE" "$RUNNER_TEMP/proof"); then
+            printf '%s\n' "$result" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request' && steps.base.outputs.base != ''
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: github.event_name == 'pull_request' && steps.base.outputs.base != ''
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: github.event_name == 'pull_request' && steps.base.outputs.base != ''
+        env:
+          CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
+          CODEQL_ACTION_OVERLAY_ANALYSIS: 'false'
+        with:
+          languages: go
+          build-mode: manual
+          dependency-caching: false
+      - name: Build Go for the full report
+        if: github.event_name == 'pull_request' && steps.base.outputs.base != ''
+        env:
+          GOFLAGS: -mod=readonly
+        run: |
+          mkdir -p web/dist
+          printf '<!doctype html>\n' > web/dist/index.html
+          go mod download
+          go build ./...
+      - name: Analyze all Go queries without publishing
+        if: github.event_name == 'pull_request' && steps.base.outputs.base != ''
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        env:
+          CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
+          CODEQL_ACTION_OVERLAY_ANALYSIS: 'false'
+        with:
+          category: /language:go
+          output: ${{ runner.temp }}/original-go
+          upload: never
+      - name: Keep the original Go report
+        id: keep
+        if: github.event_name == 'pull_request' && steps.base.outputs.base != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: full-go-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/original-go/go.sarif
+          if-no-files-found: error
+          retention-days: 7
+
+
+  original-js:
+    name: Analyze the candidate JavaScript alongside Go
+    needs: scope
+    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && github.run_attempt == 1 && github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'candidate-0.1.9-full' || startsWith(github.event.pull_request.head.ref, 'measure-backend-')) && needs.scope.outputs.go == 'true' && needs.scope.outputs.js == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true # the required analyzer runs from source if capture fails
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.keep.outputs.artifact-id }}
+      digest: ${{ steps.keep.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          dependency-caching: false
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:javascript-typescript
+          output: ${{ runner.temp }}/original-js
+          upload: never
+      - id: keep
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-js-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/original-js/javascript.sarif
+          if-no-files-found: error
+          retention-days: 1
+
+  analyze:
+    needs: [scope, original, original-js]
     name: CodeQL (${{ matrix.language }})
     if: ${{ !cancelled() && github.repository == 'm7gtw/gateway-release-lab' && (needs.scope.result != 'success' || needs.scope.outputs.go != 'false' || needs.scope.outputs.js != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
+      actions: read # read the verified immutable Actions artifact
       security-events: write # uploads the results to code scanning
     strategy:
       fail-fast: false
@@ -92,22 +217,70 @@ jobs:
         include: ${{ fromJSON(needs.scope.result == 'success' && needs.scope.outputs.go == 'true' && needs.scope.outputs.js == 'false' && '[{"language":"go","build-mode":"manual"}]' || needs.scope.result == 'success' && needs.scope.outputs.go == 'false' && needs.scope.outputs.js == 'true' && '[{"language":"javascript-typescript","build-mode":"none"}]' || '[{"language":"go","build-mode":"manual"},{"language":"javascript-typescript","build-mode":"none"}]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: (matrix.language == 'go' && needs.original.result == 'success' && needs.original.outputs.artifact != '') || (matrix.language == 'javascript-typescript' && needs.original-js.result == 'success' && needs.original-js.outputs.artifact != '')
+        id: verifier
+        continue-on-error: true
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.before }}
+          persist-credentials: false
+          path: verifier
+      - id: receive
+        name: Check the original artifact digest and report
+        if: steps.verifier.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ matrix.language == 'go' && needs.original.outputs.artifact || needs.original-js.outputs.artifact }}
+          DIGEST: ${{ matrix.language == 'go' && needs.original.outputs.digest || needs.original-js.outputs.digest }}
+          LANGUAGE: ${{ matrix.language }}
+        working-directory: verifier
+        run: |
+          if bash scripts/codeql-original/receive.sh "$LANGUAGE" "$ID" "sha256:${DIGEST#sha256:}" "$RUNNER_TEMP/received"; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - id: upload
+        name: Publish the original report for ${{ matrix.language }}
+        if: steps.receive.outputs.ready == 'true'
+        env:
+          CODEQL_ACTION_DIFF_INFORMED_QUERIES: 'false'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/received/report.sarif
+          category: /language:${{ matrix.language }}
+          ref: ${{ github.ref }}
+          sha: ${{ github.sha }}
+          wait-for-processing: true
+      - id: processed
+        name: Verify the ref, commit, rules and results in GitHub Security
+        if: matrix.language == 'go' && steps.receive.outputs.ready == 'true'
+        working-directory: verifier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SARIF: ${{ steps.upload.outputs.sarif-id }}
+        run: |
+          bash scripts/codeql-original/processed.sh "$SARIF" "$GITHUB_REF" "$GITHUB_SHA" "$RUNNER_TEMP/received/report.sarif"
+          echo 'complete=true' >> "$GITHUB_OUTPUT"
+      - name: Processed full Go SARIF ${{ steps.upload.outputs.sarif-id }} from artifact ${{ needs.original.outputs.artifact }}
+        if: steps.processed.outputs.complete == 'true'
+        run: echo 'GitHub processed the complete analysis.'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.receive.outputs.ready != 'true'
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: matrix.language == 'go'
+        if: matrix.language == 'go' && steps.receive.outputs.ready != 'true'
         with:
           go-version-file: go.mod
           # Code scanning reads nothing from a cache.
           cache: false
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: steps.receive.outputs.ready != 'true'
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           # No dependency cache: the analysis reads only this checkout.
           dependency-caching: false
       - name: Build the Go code
-        if: matrix.language == 'go'
+        if: matrix.language == 'go' && steps.receive.outputs.ready != 'true'
         env:
           GOFLAGS: -mod=readonly
         run: |
@@ -118,5 +291,6 @@ jobs:
           go mod download
           go build ./...
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: steps.receive.outputs.ready != 'true'
         with:
           category: /language:${{ matrix.language }}

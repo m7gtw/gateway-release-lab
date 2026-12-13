@@ -110,6 +110,7 @@ workflows | .github/actions/**
 workflows | scripts/staging-console-http.sh
 workflows | scripts/ci/**
 workflows | scripts/ci-changes/**
+workflows | scripts/codeql-original/**
 workflows | scripts/integration-pipeline.py
 workflows | scripts/pull_request_body.py
 workflows | scripts/sensitive-paths.txt

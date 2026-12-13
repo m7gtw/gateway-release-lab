@@ -3,7 +3,7 @@ package main
 import "testing"
 
 func TestOnlyExactRecordInventoryHasNoCodeQLSource(t *testing.T) {
-	expected := []string{"RELEASED.md", "scripts/release-content-baseline.json", recordPost}
+	expected := []string{"RELEASED.md", "scripts/release-content-baseline.json"}
 	if !recordPaths(expected) {
 		t.Fatal("complete inventory not recognized")
 	}

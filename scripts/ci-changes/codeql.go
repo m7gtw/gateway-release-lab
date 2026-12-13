@@ -8,12 +8,8 @@ import (
 	"strings"
 )
 
-const recordVersion = "0.1.8"
-
-var recordPost = path.Join("site/landing/src/content/blog/en", "m7gtw-"+strings.ReplaceAll(recordVersion, ".", "-")+".md")
-
 func recordPaths(paths []string) bool {
-	return slices.Equal(paths, []string{"RELEASED.md", "scripts/release-content-baseline.json", recordPost})
+	return slices.Equal(paths, []string{"RELEASED.md", "scripts/release-content-baseline.json"})
 }
 
 // CodeQL analyzes Go and JavaScript/TypeScript independently. Unknown inputs,

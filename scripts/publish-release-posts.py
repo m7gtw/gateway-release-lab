@@ -70,9 +70,13 @@ def publish_feature(root, post, version, date):
 
 def release_block(features, version):
     lines = [HEADING, ""]
+    if version == "0.1.9":
+        lines += ["Download the [SHA256SUMS file](https://github.com/m7gtw/gateway-release-lab/releases/download/v0.1.9/SHA256SUMS) to verify the release files.", ""]
     if not features:
         lines.append(NONE)
     origin = "" if version == "0.1.8" else "https://m7gtw.com"
+    if version == "0.1.9":
+        origin = "https://m7gtw-gateway-staging.pages.dev"
     for post in features:
         title = post.front.get("title", post.slug)
         lines.append(f"- [{title}]({origin}/blog/{post.slug}/): {post.front.get('description', '').strip()}")
