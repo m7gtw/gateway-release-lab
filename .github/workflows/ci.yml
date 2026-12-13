@@ -714,6 +714,18 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    services:
+      postgres:
+        image: postgres:16.15-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab
+        env:
+          POSTGRES_DB: gateway_test
+          POSTGRES_USER: gateway_test
+          POSTGRES_PASSWORD: disposable-gateway-fixture
+        ports:
+          - "127.0.0.1::5432"
+        options: >-
+          --health-cmd "pg_isready -U gateway_test -d gateway_test"
+          --health-interval 2s --health-timeout 3s --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -722,12 +734,11 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           go-cache: go
-          tools: helm kubectl
           sdk: ${{ matrix.part == '1' }}
-          services: "true"
       - name: scripts/ci/go.sh guards
         env:
           PART: ${{ matrix.part }}
+          CI_GUARD_POSTGRES: ${{ job.services.postgres.id }}
         run: sh scripts/ci/go.sh guards "$PART"
 
   passive-headers:

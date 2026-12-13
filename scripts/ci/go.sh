@@ -16,11 +16,31 @@
 #                           local gateway; 2: the load profile and the packages
 # The tests run with the network denied (--deny-network), and a round that
 # needs services starts its own and removes them (scripts/with-test-services.py).
+# GitHub supplies Guards with a PostgreSQL container scoped to that job.
 . "$(dirname "$0")/lib.sh"
 round=${1:?usage: go.sh unit|postgres|race|race-changed|fuzz|guards ...}
 case "$round" in
 unit) ci_services fast "$@" ;;
 postgres) ;;
+guards)
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    # The job owns one PostgreSQL container. Keep the normal gate's checks for
+    # shared credentials and paid providers before deriving its loopback URL.
+    ci_services fast "$@"
+    id=${CI_GUARD_POSTGRES:?missing job PostgreSQL container}
+    case "$id" in *[!a-f0-9]*) exit 1 ;; esac
+    [ "${#id}" -eq 64 ] || exit 1
+    address=$(docker port "$id" 5432/tcp)
+    port=${address#127.0.0.1:}
+    case "$port" in ''|*[!0-9]*) echo "invalid job PostgreSQL port" >&2; exit 1 ;; esac
+    [ "$address" = "127.0.0.1:$port" ] && [ "$port" -gt 0 ] && [ "$port" -le 65535 ] || exit 1
+    GATEWAY_TEST_RUN_ID=$(printf '%.32s' "$id")
+    GATEWAY_TEST_DATABASE_URL="postgres://gateway_test:disposable-gateway-fixture@$address/gateway_test?sslmode=disable"
+    export GATEWAY_TEST_RUN_ID GATEWAY_TEST_DATABASE_URL
+  else
+    ci_services release "$@"
+  fi
+  ;;
 *) ci_services release "$@" ;;
 esac
 shift
