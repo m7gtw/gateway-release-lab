@@ -4,6 +4,19 @@ What each published version shipped: the image digests, the chart version, the d
 
 From the release after 0.0.1, each release also attaches the gateway as one executable for Linux, macOS and Windows (amd64 and arm64) to its GitHub page, with `SHA256SUMS`, keyless signatures and build provenance: see [install from a release binary](https://m7gtw.com/docs/start/install-binary/).
 
+## 0.1.9 (2026-12-13)
+
+The staging rehearsal publishes the multi-platform image, chart and sixteen release files from the same source commit.
+
+- **Tag and source** — v0.1.9 on commit `8b401ff276493ee433f8cd67a3cf2a1eac2ff108`
+- **Image** — `ghcr.io/m7gtw/gateway-release-lab/gateway:0.1.9@sha256:6e80d15c4e33ae5d28e90c7fc3398232b5ac104dc13026be5323440b078bd4be`
+- **linux/amd64** — `sha256:d0140cc7e7129186d066a5746a90d7fc1db3f366e2c8c1622818e9de549540cc`
+- **linux/arm64** — `sha256:40aff74ab44d85f8b491541ce294ff4ec2e23105e5dac6ea20ab31b640d1feb2`
+- **Helm chart** — `oci://ghcr.io/m7gtw/gateway-release-lab/charts/gateway:0.1.9` (digest `sha256:3762e0d87af2e55dae51b94b979108b38a850c852485c3e893df0bb8b9091d26`)
+- **Signature** — `https://github.com/m7gtw/gateway-release-lab/.github/workflows/release.yml@refs/tags/v0.1.9`, issuer `https://token.actions.githubusercontent.com`
+- **Release files** — [GitHub release](https://github.com/m7gtw/gateway-release-lab/releases/tag/v0.1.9), SHA256SUMS SHA-256 `33ef9cd43725d4850fa237e3c4e46da5b01728297756a94260533682346c19c0`
+- **Runs** — [Candidate CI](https://github.com/m7gtw/gateway-release-lab/actions/runs/49070199743) and [promotion](https://github.com/m7gtw/gateway-release-lab/actions/runs/49071265308)
+
 ## 0.1.8 (2026-12-12)
 
 The staging rehearsal publishes the multi-platform image, chart and sixteen release files from the same source commit.
