@@ -41,7 +41,7 @@ name: Release
 
 on:
   push:
-    tags: ["v0.1.7", "v0.1.8", "v0.1.9"]
+    tags: ["v0.1.7", "v0.1.8", "v0.1.9", "v0.1.10"]
 
 permissions: {}
 
@@ -65,7 +65,7 @@ jobs:
     # signature name source anyone can inspect. A tag pushed anywhere else
     # (the private development repository) publishes nothing: every later
     # job needs this one.
-    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && (github.ref == 'refs/tags/v0.1.7' || github.ref == 'refs/tags/v0.1.8' || github.ref == 'refs/tags/v0.1.9') }}
+    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && (github.ref == 'refs/tags/v0.1.7' || github.ref == 'refs/tags/v0.1.8' || github.ref == 'refs/tags/v0.1.9' || github.ref == 'refs/tags/v0.1.10') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -126,7 +126,7 @@ jobs:
 
   evidence:
     name: The candidate qualified this commit
-    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && (github.ref == 'refs/tags/v0.1.7' || github.ref == 'refs/tags/v0.1.8' || github.ref == 'refs/tags/v0.1.9') }}
+    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && (github.ref == 'refs/tags/v0.1.7' || github.ref == 'refs/tags/v0.1.8' || github.ref == 'refs/tags/v0.1.9' || github.ref == 'refs/tags/v0.1.10') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

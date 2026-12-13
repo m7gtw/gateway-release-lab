@@ -24,10 +24,20 @@ import (
 )
 
 const repo = "m7gtw/gateway-release-lab"
-const version = "0.1.9"
-const tag = "v" + version
-const releaseURL = "https://github.com/" + repo + "/releases/tag/" + tag
-const identity = "https://github.com/" + repo + "/.github/workflows/release.yml@refs/tags/" + tag
+
+type releaseSpec struct {
+	version, tag, releaseURL, identity string
+}
+
+func rehearsal(version string) (releaseSpec, error) {
+	if version != "0.1.9" && version != "0.1.10" {
+		return releaseSpec{}, errors.New("unsupported laboratory release")
+	}
+	tag := "v" + version
+	return releaseSpec{version, tag, "https://github.com/" + repo + "/releases/tag/" + tag,
+		"https://github.com/" + repo + "/.github/workflows/release.yml@refs/tags/" + tag}, nil
+}
+
 const issuer = "https://token.actions.githubusercontent.com"
 const maxInput = 2 << 20
 
@@ -66,7 +76,7 @@ type page struct {
 	Assets            []file
 }
 
-func assetNames() map[string]bool {
+func assetNames(version string) map[string]bool {
 	names := map[string]bool{"SHA256SUMS": true, "SHA256SUMS.sigstore.json": true, "m7gtw-" + version + "-openapi.yaml": true, "m7gtw-" + version + "-sbom.cdx.json": true}
 	for _, osName := range []string{"linux", "darwin", "windows"} {
 		for _, arch := range []string{"amd64", "arm64"} {
@@ -81,7 +91,7 @@ func assetNames() map[string]bool {
 	}
 	return names
 }
-func inputs(zipBytes, pageBytes []byte, hash, commit string) (record, page, string, error) {
+func (spec releaseSpec) inputs(zipBytes, pageBytes []byte, hash, commit string) (record, page, string, error) {
 	var r record
 	var p page
 	fail := func(msg string) (record, page, string, error) { return r, p, "", errors.New(msg) }
@@ -112,10 +122,11 @@ func inputs(zipBytes, pageBytes []byte, hash, commit string) (record, page, stri
 			return fail("record invalid")
 		}
 	}
-	if !found || json.Unmarshal(pageBytes, &p) != nil || p.Tag != tag || p.URL != releaseURL || p.Published.IsZero() || p.Draft == nil || *p.Draft || p.Prerelease == nil || *p.Prerelease {
+	if !found || json.Unmarshal(pageBytes, &p) != nil || p.Tag != spec.tag || p.URL != spec.releaseURL || p.Published.IsZero() || p.Draft == nil || *p.Draft || p.Prerelease == nil || *p.Prerelease {
 		return fail("release is not final or page identity differs")
 	}
-	matches := func(s signer) bool { return s.Signed && s.Identity == identity && s.Issuer == issuer }
+	matches := func(s signer) bool { return s.Signed && s.Identity == spec.identity && s.Issuer == issuer }
+	version := spec.version
 	if r.Commit != commit || r.Version != version || r.Image != "ghcr.io/"+repo+"/gateway:"+version || r.Chart.Reference != "oci://ghcr.io/"+repo+"/charts/gateway:"+version || !matches(r.signer) || !matches(r.Assets.signer) {
 		return fail("record source, signature or namespace differs")
 	}
@@ -129,7 +140,7 @@ func inputs(zipBytes, pageBytes []byte, hash, commit string) (record, page, stri
 	if len(r.Platforms) != 2 {
 		return fail("unexpected platforms")
 	}
-	names := assetNames()
+	names := assetNames(spec.version)
 	remote := map[string]file{}
 	if len(r.Assets.Files) != len(names) || len(p.Assets) != len(names) {
 		return fail("incorrect inventory size")
@@ -153,7 +164,8 @@ func inputs(zipBytes, pageBytes []byte, hash, commit string) (record, page, stri
 	}
 	return r, p, sums, nil
 }
-func render(r record, p page, sums, run, ci string) (string, string) {
+func (spec releaseSpec) render(r record, p page, sums, run, ci string) (string, string) {
+	version, tag, releaseURL, identity := spec.version, spec.tag, spec.releaseURL, spec.identity
 	url := "https://github.com/" + repo + "/actions/runs/"
 	section := fmt.Sprintf("## %s (%s)\n\nThe staging rehearsal publishes the multi-platform image, chart and sixteen release files from the same source commit.\n\n", version, p.Published.UTC().Format("2006-01-02"))
 	for _, row := range [][2]string{{"Tag and source", tag + " on commit `" + r.Commit + "`"}, {"Image", "`" + r.Image + "@" + r.Index + "`"}, {"linux/amd64", "`" + r.Platforms["linux/amd64"].Manifest + "`"}, {"linux/arm64", "`" + r.Platforms["linux/arm64"].Manifest + "`"}, {"Helm chart", "`" + r.Chart.Reference + "` (digest `" + r.Chart.Digest + "`)"}, {"Signature", "`" + identity + "`, issuer `" + issuer + "`"}, {"Release files", "[GitHub release](" + releaseURL + "), SHA256SUMS SHA-256 `" + sums + "`"}, {"Runs", "[Candidate CI](" + url + ci + ") and [promotion](" + url + run + ")"}} {
@@ -182,7 +194,7 @@ func readReceipt(root *os.Root, name string) ([]byte, error) {
 	}
 	return b, e
 }
-func writeBaseline(tree fs.FS, commit string, out io.Writer) error {
+func (spec releaseSpec) writeBaseline(tree fs.FS, commit string, out io.Writer) error {
 	if !sha.MatchString(commit) {
 		return errors.New("invalid tagged commit")
 	}
@@ -194,23 +206,31 @@ func writeBaseline(tree fs.FS, commit string, out io.Writer) error {
 		Version string   `json:"version"`
 		Commit  string   `json:"commit"`
 		Flags   []string `json:"flags"`
-	}{version, commit, slices.Sorted(maps.Keys(flags))}
+	}{spec.version, commit, slices.Sorted(maps.Keys(flags))}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", " ")
 	return enc.Encode(data)
 }
 
 func run(args []string) error {
+	if len(args) == 0 {
+		return errors.New("missing laboratory version")
+	}
+	spec, err := rehearsal(args[0])
+	if err != nil {
+		return err
+	}
+	args = args[1:]
 	if len(args) == 3 && args[0] == "baseline" {
 		dir, err := os.OpenRoot(args[1])
 		if err != nil {
 			return err
 		}
 		defer dir.Close()
-		return writeBaseline(dir.FS(), args[2], os.Stdout)
+		return spec.writeBaseline(dir.FS(), args[2], os.Stdout)
 	}
 	if len(args) != 7 {
-		return errors.New("usage: release-record ZIP PAGE ZIP_DIGEST SOURCE RELEASE_RUN CANDIDATE_RUN section|footer")
+		return errors.New("usage: release-record VERSION ZIP PAGE ZIP_DIGEST SOURCE RELEASE_RUN CANDIDATE_RUN section|footer")
 	}
 	num := regexp.MustCompile("^[1-9][0-9]{0,18}$")
 	if !num.MatchString(args[4]) || !num.MatchString(args[5]) || args[4] == args[5] {
@@ -235,11 +255,11 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	r, page, sums, err := inputs(z, p, args[2], args[3])
+	r, page, sums, err := spec.inputs(z, p, args[2], args[3])
 	if err != nil {
 		return err
 	}
-	section, footer := render(r, page, sums, args[4], args[5])
+	section, footer := spec.render(r, page, sums, args[4], args[5])
 	switch args[6] {
 	case "section":
 		fmt.Print(section)

@@ -15,6 +15,20 @@ import (
 )
 
 func TestPromotionReceipt(t *testing.T) {
+	for _, version := range []string{"0.1.9", "0.1.10"} {
+		spec, err := rehearsal(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(version, func(t *testing.T) { checkPromotionReceipt(t, spec) })
+	}
+	if _, err := rehearsal("0.1.11"); err == nil {
+		t.Fatal("accepted an unrelated tag")
+	}
+}
+
+func checkPromotionReceipt(t *testing.T, spec releaseSpec) {
+	version, tag, releaseURL, identity := spec.version, spec.tag, spec.releaseURL, spec.identity
 	id := func(c string) string { return "sha256:" + strings.Repeat(c, 64) }
 	source := strings.Repeat("a", 40)
 	auth := signer{Signed: true, Identity: identity, Issuer: issuer}
@@ -28,7 +42,7 @@ func TestPromotionReceipt(t *testing.T) {
 		}{"linux/amd64": {id("3")}, "linux/arm64": {id("4")}}
 		r.Assets.signer = auth
 		p := page{Tag: tag, URL: releaseURL, Draft: &no, Prerelease: &no, Published: time.Unix(123456789, 0).UTC()}
-		for n := range assetNames() {
+		for n := range assetNames(version) {
 			sum := fmt.Sprintf("%x", sha256.Sum256([]byte(n)))
 			r.Assets.Files = append(r.Assets.Files, file{Name: n, Size: 12, SHA: sum})
 			p.Assets = append(p.Assets, file{Name: n, Size: 12, State: "uploaded", Digest: "sha256:" + sum})
@@ -92,12 +106,12 @@ func TestPromotionReceipt(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, _, sum, err := inputs(buf.Bytes(), pg, hash, source)
+			_, _, sum, err := spec.inputs(buf.Bytes(), pg, hash, source)
 			if tc == "valid" {
 				if err != nil || len(sum) != 64 {
 					t.Fatal(sum, err)
 				}
-				sec, footer := render(r, p, sum, "123", "456")
+				sec, footer := spec.render(r, p, sum, "123", "456")
 				for _, s := range []string{source, r.Chart.Digest, r.Platforms["linux/arm64"].Manifest, sum, identity} {
 					if !strings.Contains(sec, s) {
 						t.Fatal("section omits", s)
@@ -114,9 +128,14 @@ func TestPromotionReceipt(t *testing.T) {
 }
 
 func TestBaselineReadsNamedFlagsFromTaggedGo(t *testing.T) {
+	const version = "0.1.10"
+	spec, err := rehearsal(version)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out bytes.Buffer
 	commit := strings.Repeat("3", 40)
-	if err := writeBaseline(os.DirFS("../.."), commit, &out); err != nil {
+	if err := spec.writeBaseline(os.DirFS("../.."), commit, &out); err != nil {
 		t.Fatal(err)
 	}
 	var baseline struct {
@@ -161,7 +180,7 @@ func TestReceiptReaderBoundaries(t *testing.T) {
 		{filepath.Join(dir, "other.zip"), filepath.Join(dir, "page.json")},
 		{filepath.Join(dir, "record.zip"), filepath.Join(t.TempDir(), "page.json")},
 	} {
-		args := []string{paths[0], paths[1], "unused", "unused", "1", "2", "section"}
+		args := []string{"0.1.9", paths[0], paths[1], "unused", "unused", "1", "2", "section"}
 		if err := run(args); err == nil || !strings.Contains(err.Error(), "same receipt directory") {
 			t.Fatalf("unexpected result for %v: %v", paths, err)
 		}
