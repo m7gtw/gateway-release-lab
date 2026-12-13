@@ -24,7 +24,7 @@ import (
 )
 
 const repo = "m7gtw/gateway-release-lab"
-const version = "0.1.8"
+const version = "0.1.9"
 const tag = "v" + version
 const releaseURL = "https://github.com/" + repo + "/releases/tag/" + tag
 const identity = "https://github.com/" + repo + "/.github/workflows/release.yml@refs/tags/" + tag

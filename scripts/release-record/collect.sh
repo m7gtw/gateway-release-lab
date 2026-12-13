@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Read the exact lab promotion and reconstruct its three policy and site files.
+# Read the exact lab promotion and reconstruct its two post-publication record files.
 # generate writes only to an empty caller-owned directory. verify compares Git blobs.
 set -euo pipefail
 mode=${1:?generate or verify}; base=${2:?base SHA}; head=${3:?head SHA}; out=${4:?empty output directory}
 repo=m7gtw/gateway-release-lab
-tag=v0.1.8
-version=0.1.8
+tag=v0.1.9
+version=0.1.9
 post="site/landing/src/content/blog/en/m7gtw-${version//./-}.md"
 baseline=scripts/release-content-baseline.json
 [[ "$mode" == generate || "$mode" == verify ]]
@@ -51,12 +51,11 @@ tool="$out/record-tool"
 GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -o "$tool" ./scripts/release-record
 args=("$out/record.zip" "$out/page.json" "$hash" "$source_sha" "$promotion" "$ci")
 "$tool" "${args[@]}" section > "$out/section"
-"$tool" "${args[@]}" footer > "$out/footer"
 for path in RELEASED.md "$baseline" "$post"; do
   [[ "$(git ls-tree "$base" -- "$path" | cut -d' ' -f1)" == 100644 ]]
 done
 git show "$base:RELEASED.md" > "$out/prior"
-! grep -q '^## 0\.1\.8 (' "$out/prior" || exit 1
+! grep -q '^## 0\.1\.9 (' "$out/prior" || exit 1
 awk -v section="$out/section" '/^## / && !inserted {while ((getline line < section)>0) print line; close(section); inserted=1} {print} END {if (!inserted) exit 1}' "$out/prior" > "$out/RELEASED.md"
 # Every referenced feature post and the release index were materialized by
 # the candidate. Verify their exact tagged bytes, status, links and membership.
@@ -86,13 +85,12 @@ expected = {"cache-groups-one-suite-one-set-of-recordings", "cache-hit-savings-w
             "cache-only-requests-replay-and-never-spend"}
 if not expected.issubset(slugs):
     raise SystemExit("The tagged changelog omits a required runtime feature post")
+link = "https://github.com/m7gtw/gateway-release-lab/releases/download/v0.1.9/SHA256SUMS"
+if "](" + link + ")" not in release.body:
+    raise SystemExit("The candidate release post lacks its version-specific checksum link")
 for slug in sorted(slugs):
     print(slug)
 FEATURES
-git show "$source_sha:$post" > "$out/post.md"
-grep -Fxq 'draft: false' "$out/post.md"
-printf '\n' >> "$out/post.md"
-cat "$out/footer" >> "$out/post.md"
 mkdir -p "$out/tag/internal/config"
 # Validate the exact tagged sources before extracting them into a fresh private directory.
 git ls-tree -z "$source_sha:internal/config" > "$out/config-entries"
@@ -104,15 +102,7 @@ done < "$out/config-entries"
 git archive "$source_sha" -- ':(glob)internal/config/*.go' | tar -x -C "$out/tag"
 "$tool" baseline "$out/tag" "$source_sha" > "$out/baseline.json"
 if [[ "$mode" == verify ]]; then
-  [[ "$(git show -s --format=%P "$head")" == "$base" ]]
-  printf '%s\0' RELEASED.md "$baseline" "$post" | LC_ALL=C sort -z > "$out/want"
-  git diff --no-renames --name-only -z "$base" "$head" > "$out/got"
-  cmp "$out/want" "$out/got"
-  for pair in "RELEASED.md:RELEASED.md" "$baseline:baseline.json" "$post:post.md"; do
-    path=${pair%:*}
-    [[ "$(git ls-tree "$head" -- "$path" | cut -d' ' -f1)" == 100644 ]]
-    git show "$head:$path" | cmp - "$out/${pair#*:}"
-  done
+  bash scripts/release-record/verify-site-inputs.sh "$source_sha" "$base" "$head" "$out"
 fi
 [[ "$(candidate_run)" == "$ci" && "$(find_run release.yml push "$tag")" == "$promotion" ]]
 [[ "$(read_api "git/ref/tags/$tag" | jq -er '.object.sha')" == "$source_sha" ]]

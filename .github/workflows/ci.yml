@@ -77,7 +77,7 @@ jobs:
         name: Identify an eligible protected push
         env:
           PROTECTED: ${{ github.repository == 'm7gtw/gateway-release-lab' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected && github.event.before != '0000000000000000000000000000000000000000' }}
-          CLOSURE_PR: ${{ github.repository == 'm7gtw/gateway-release-lab' && github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'release-0-1-8-record' }}
+          CLOSURE_PR: ${{ github.repository == 'm7gtw/gateway-release-lab' && github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'release-0-1-9-record' }}
         run: |
           echo "protected=$PROTECTED" >> "$GITHUB_OUTPUT"
           echo "closure-pr=$CLOSURE_PR" >> "$GITHUB_OUTPUT"
@@ -89,7 +89,7 @@ jobs:
           persist-credentials: false
       - id: record-shape
         if: steps.event.outputs.protected == 'true' || steps.event.outputs.closure-pr == 'true'
-        name: Identify the exact three record files on the trusted base
+        name: Identify the exact two record files on the trusted base
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -99,12 +99,11 @@ jobs:
           [[ "$(git rev-parse HEAD)" == "$BASE" ]]
           if [[ "$(git show -s --format=%P "$HEAD")" == "$BASE" ]]; then
             version=$(git show "$BASE:release/next-version")
-            if [[ "$version" != "0.1.8" ]]; then
+            if [[ "$version" != "0.1.9" ]]; then
               [[ "$RECORD_PR" != true ]]
               exit
             fi
-            post="site/landing/src/content/blog/en/m7gtw-${version//./-}.md"
-            printf '%s\0' RELEASED.md scripts/release-content-baseline.json "$post" > "$RUNNER_TEMP/record-paths"
+            printf '%s\0' RELEASED.md scripts/release-content-baseline.json > "$RUNNER_TEMP/record-paths"
             git diff --no-renames --name-only -z "$BASE" "$HEAD" > "$RUNNER_TEMP/actual-record-paths"
             if cmp -s "$RUNNER_TEMP/record-paths" "$RUNNER_TEMP/actual-record-paths"; then
               echo "match=true" >> "$GITHUB_OUTPUT"
@@ -674,6 +673,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
+          go-cache: go
           tools: helm kubectl
           sdk: ${{ matrix.part == '1' }}
           services: "true"
@@ -803,9 +803,24 @@ jobs:
           node-version: ${{ steps.node.outputs.version }}
           package-manager-cache: false
       - name: scripts/build-site.sh, as the deploy runs it
+        if: needs.changes.outputs.candidate != 'true'
         run: sh scripts/build-site.sh
+      - name: Build candidate Pages without the post-publication record files
+        if: needs.changes.outputs.candidate == 'true'
+        id: candidate-site
+        run: |
+          set -euo pipefail
+          tree=$(mktemp -d "$RUNNER_TEMP/candidate-site.XXXXXX")
+          git archive HEAD | tar -x -C "$tree" --anchored --exclude=RELEASED.md --exclude=scripts/release-content-baseline.json
+          (cd "$tree"; test ! -e .git; test ! -e RELEASED.md; test ! -e scripts/release-content-baseline.json; sh scripts/build-site.sh)
+          for output in dist build; do
+            test ! -e "site/$output"
+            mv "$tree/site/$output" "site/$output"
+          done
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
       - name: Confirm edited generated pages survive the site build
         env:
+          GIT_WORK_TREE: ${{ steps.candidate-site.outputs.tree || github.workspace }}
           TABLES: ${{ fromJSON(needs.changes.outputs.policy).performance_tables }}
           BASE: ${{ github.event.pull_request.base.sha || inputs.base || github.event.before }}
         run: |
@@ -822,7 +837,8 @@ jobs:
             done
           fi
           while IFS= read -r -d '' page; do
-            if [[ -n "$(git status --porcelain --untracked-files=all -- "$page")" ]]; then
+            state=$(git status --porcelain --untracked-files=all -- "$page")
+            if [[ -n "$state" ]]; then
               echo "::error::The site generator overwrote $page. Edit its source under docs/."
               exit 1
             fi
@@ -1652,7 +1668,7 @@ jobs:
         run: echo "The selected jobs and matrices passed on this exact PR and base."
       - name: Verified signed record for PR ${{ github.event.pull_request.number }} on ${{ github.event.pull_request.base.sha }} at ${{ github.event.pull_request.head.sha }}
         if: github.event_name == 'pull_request' && needs.qualified-push.outputs.closure == 'true'
-        run: echo "The record, feature baseline and published post match the protected release."
+        run: echo "The record and feature baseline match the protected release. All site inputs match the deployed candidate."
       - name: Open an issue when main fails
         if: ${{ failure() && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
         env:

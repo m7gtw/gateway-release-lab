@@ -75,7 +75,7 @@ func changed(root, base, head string) ([]string, error) {
 func run(root string, args []string, out, diag io.Writer) int {
 	opts := flag.NewFlagSet("ci-changes", flag.ContinueOnError)
 	opts.SetOutput(diag)
-	record := opts.Bool("verified-record", false, "select the site once the protected release record was reconstructed")
+	record := opts.Bool("verified-record", false, "select the completed record after verifying all site inputs")
 	languages := opts.Bool("codeql", false, "select CodeQL languages for the changed paths")
 	allFiles := opts.Bool("all", false, "select every surface")
 	base := opts.String("base", "", "base commit")
@@ -160,8 +160,8 @@ func run(root string, args []string, out, diag io.Writer) int {
 				fmt.Fprintln(diag, "release record does not have the verified inventory")
 				return 1
 			}
-			// The gate on the trusted base compared both policy files and the post byte-for-byte.
-			paths = []string{recordPost}
+			// The trusted base reconstructed both changed blobs and proved every site input matches the deployed candidate.
+			paths = nil
 		}
 		var unknown []string
 		s, unknown = selectPaths(paths, func(p string) bool { info, err := tree.Stat(p); return err == nil && info.IsDir() })
@@ -179,6 +179,13 @@ func run(root string, args []string, out, diag io.Writer) int {
 	}
 	if *profile != "" {
 		policy := s.plan(paths, *profile == "extended", func(p string) bool { info, err := tree.Stat(p); return err == nil && info.Mode().IsRegular() })
+		if *record {
+			// Both generated blobs were compared on the trusted base. Use the
+			// existing content-only security policy for this reconstruction.
+			policy.Prose = true
+			policy.StaticParts = []string{}
+			policy.UnitParts = []string{}
+		}
 		body, err := json.Marshal(policy)
 		if err != nil {
 			fmt.Fprintln(diag, err)
