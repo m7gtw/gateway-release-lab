@@ -16,7 +16,7 @@ const day = post.data.date.toISOString().slice(0, 10);
 ---
 
 <li class="b-li">
-  <a class="b-card" href={post.path} data-m7-cta="blog-card" data-m7-location="blog-index">
+  <a class="b-card" href={post.path} rel="bookmark" data-m7-cta="blog-card" data-m7-location="blog-index">
     <p class="b-card-meta c-m">
       <time datetime={day}>{day}</time><span aria-hidden="true"> · </span><span>{t.categories[post.data.category]}</span>
       {post.data.draft && (<><span aria-hidden="true"> · </span><span class="b-draft">{t.draft}</span></>)}
