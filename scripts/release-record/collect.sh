@@ -4,13 +4,14 @@
 set -euo pipefail
 mode=${1:?generate or verify}; base=${2:?base SHA}; head=${3:?head SHA}; out=${4:?empty output directory}
 repo=m7gtw/gateway-release-lab
-tag=v0.1.9
-version=0.1.9
-post="site/landing/src/content/blog/en/m7gtw-${version//./-}.md"
 baseline=scripts/release-content-baseline.json
 [[ "$mode" == generate || "$mode" == verify ]]
 [[ "$base" =~ ^[0-9a-f]{40}$ && "$head" =~ ^[0-9a-f]{40}$ ]]
 [[ "$(git rev-parse HEAD)" == "$base" ]]
+version=$(git show "$base:release/next-version")
+[[ "$version" == 0.1.9 || "$version" == 0.1.10 ]]
+tag="v$version"
+post="site/landing/src/content/blog/en/m7gtw-${version//./-}.md"
 mkdir "$out"
 read_api(){ gh api --method GET "repos/$repo/$1"; }
 source_sha=$(read_api "git/ref/tags/$tag" | jq -er --arg ref "refs/tags/$tag" 'select(.ref==$ref and .object.type=="commit")|.object.sha|select(test("^[0-9a-f]{40}$"))')
@@ -49,13 +50,13 @@ read_api "actions/artifacts/$artifact/zip" > "$out/record.zip"
 read_api "releases/tags/$tag" > "$out/page.json"
 tool="$out/record-tool"
 GOWORK=off GOTOOLCHAIN=local go build -mod=readonly -o "$tool" ./scripts/release-record
-args=("$out/record.zip" "$out/page.json" "$hash" "$source_sha" "$promotion" "$ci")
+args=("$version" "$out/record.zip" "$out/page.json" "$hash" "$source_sha" "$promotion" "$ci")
 "$tool" "${args[@]}" section > "$out/section"
 for path in RELEASED.md "$baseline" "$post"; do
   [[ "$(git ls-tree "$base" -- "$path" | cut -d' ' -f1)" == 100644 ]]
 done
 git show "$base:RELEASED.md" > "$out/prior"
-! grep -q '^## 0\.1\.9 (' "$out/prior" || exit 1
+if awk -v v="$version" '$1=="##" && $2==v {found=1} END {exit !found}' "$out/prior"; then exit 1; fi
 awk -v section="$out/section" '/^## / && !inserted {while ((getline line < section)>0) print line; close(section); inserted=1} {print} END {if (!inserted) exit 1}' "$out/prior" > "$out/RELEASED.md"
 # Every referenced feature post and the release index were materialized by
 # the candidate. Verify their exact tagged bytes, status, links and membership.
@@ -85,7 +86,11 @@ expected = {"cache-groups-one-suite-one-set-of-recordings", "cache-hit-savings-w
             "cache-only-requests-replay-and-never-spend"}
 if not expected.issubset(slugs):
     raise SystemExit("The tagged changelog omits a required runtime feature post")
-link = "https://github.com/m7gtw/gateway-release-lab/releases/download/v0.1.9/SHA256SUMS"
+links = {
+    "0.1.9": "https://github.com/m7gtw/gateway-release-lab/releases/download/v0.1.9/SHA256SUMS",
+    "0.1.10": "https://github.com/m7gtw/gateway-release-lab/releases/download/v0.1.10/SHA256SUMS",
+}
+link = links[version]
 if "](" + link + ")" not in release.body:
     raise SystemExit("The candidate release post lacks its version-specific checksum link")
 for slug in sorted(slugs):
@@ -100,7 +105,7 @@ while IFS= read -r -d '' entry; do
   [[ "$file" =~ ^[a-zA-Z0-9_]+\.go$ && "$entry" == '100644 blob '* ]]
 done < "$out/config-entries"
 git archive "$source_sha" -- ':(glob)internal/config/*.go' | tar -x -C "$out/tag"
-"$tool" baseline "$out/tag" "$source_sha" > "$out/baseline.json"
+"$tool" "$version" baseline "$out/tag" "$source_sha" > "$out/baseline.json"
 if [[ "$mode" == verify ]]; then
   bash scripts/release-record/verify-site-inputs.sh "$source_sha" "$base" "$head" "$out"
 fi

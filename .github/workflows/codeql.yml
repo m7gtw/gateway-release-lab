@@ -31,6 +31,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      capture: ${{ steps.capture.outputs.enabled }}
       go: ${{ steps.select.outputs.go }}
       js: ${{ steps.select.outputs.js }}
     steps:
@@ -39,6 +40,21 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - id: capture
+        name: Select the declared laboratory release or a backend rehearsal
+        if: github.event_name == 'pull_request' && github.run_attempt == 1 && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$BRANCH" =~ ^measure-backend-[a-z0-9]+$ ]]; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          elif [[ "$BRANCH" =~ ^candidate-(0[.]1[.](9|10))-full(-[a-z0-9]+)?$ ]]; then
+            version=${BASH_REMATCH[1]}
+            if [[ "$(git show "$HEAD_SHA:release/next-version")" == "$version" ]]; then
+              echo 'enabled=true' >> "$GITHUB_OUTPUT"
+            fi
+          fi
       - id: base
         name: Locate the trusted selector on the comparison base
         env:
@@ -79,7 +95,7 @@ jobs:
 
   original:
     name: Capture complete Go analysis
-    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && github.run_attempt == 1 && needs.scope.outputs.go == 'true' && ((github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'candidate-0.1.9-full' || startsWith(github.event.pull_request.head.ref, 'measure-backend-'))) || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected)) }}
+    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && github.run_attempt == 1 && needs.scope.outputs.go == 'true' && (needs.scope.outputs.capture == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected)) }}
     needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -170,7 +186,7 @@ jobs:
   original-js:
     name: Analyze the candidate JavaScript alongside Go
     needs: scope
-    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && github.run_attempt == 1 && github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.head.ref == 'candidate-0.1.9-full' || startsWith(github.event.pull_request.head.ref, 'measure-backend-')) && needs.scope.outputs.go == 'true' && needs.scope.outputs.js == 'true' }}
+    if: ${{ github.repository == 'm7gtw/gateway-release-lab' && needs.scope.outputs.capture == 'true' && needs.scope.outputs.go == 'true' && needs.scope.outputs.js == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true # the required analyzer runs from source if capture fails
@@ -238,6 +254,7 @@ jobs:
             echo 'ready=true' >> "$GITHUB_OUTPUT"
           fi
       - id: upload
+        continue-on-error: true
         name: Publish the original report for ${{ matrix.language }}
         if: steps.receive.outputs.ready == 'true'
         env:
@@ -250,8 +267,9 @@ jobs:
           sha: ${{ github.sha }}
           wait-for-processing: true
       - id: processed
+        continue-on-error: true
         name: Verify the ref, commit, rules and results in GitHub Security
-        if: matrix.language == 'go' && steps.receive.outputs.ready == 'true'
+        if: matrix.language == 'go' && steps.upload.outcome == 'success'
         working-directory: verifier
         env:
           GH_TOKEN: ${{ github.token }}
@@ -262,25 +280,44 @@ jobs:
       - name: Processed full Go SARIF ${{ steps.upload.outputs.sarif-id }} from artifact ${{ needs.original.outputs.artifact }}
         if: steps.processed.outputs.complete == 'true'
         run: echo 'GitHub processed the complete analysis.'
+      - id: route
+        name: Select a verified report or a fresh analysis
+        env:
+          LANGUAGE: ${{ matrix.language }}
+          UPLOAD: ${{ steps.upload.outcome }}
+          VERIFIED: ${{ steps.processed.outputs.complete }}
+          INTERNAL_GO_CAPTURE: ${{ needs.scope.outputs.capture == 'true' && needs.scope.outputs.go == 'true' }}
+        run: |
+          if [[ "$UPLOAD" == success && ( "$LANGUAGE" != go || "$VERIFIED" == true ) ]]; then
+            echo 'fresh=false' >> "$GITHUB_OUTPUT"
+          elif [[ "$UPLOAD" == success ]]; then
+            echo "::error::GitHub processed the upload but its result could not be verified. Run a fresh analysis in a new attempt."
+            exit 1
+          elif [[ "$INTERNAL_GO_CAPTURE" == true ]]; then
+            echo "::error::Capture and verify a complete candidate report in the read-only job before promotion."
+            exit 1
+          else
+            echo 'fresh=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.receive.outputs.ready != 'true'
+        if: steps.route.outputs.fresh == 'true'
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: matrix.language == 'go' && steps.receive.outputs.ready != 'true'
+        if: matrix.language == 'go' && steps.route.outputs.fresh == 'true'
         with:
           go-version-file: go.mod
           # Code scanning reads nothing from a cache.
           cache: false
       - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        if: steps.receive.outputs.ready != 'true'
+        if: steps.route.outputs.fresh == 'true'
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           # No dependency cache: the analysis reads only this checkout.
           dependency-caching: false
       - name: Build the Go code
-        if: matrix.language == 'go' && steps.receive.outputs.ready != 'true'
+        if: matrix.language == 'go' && steps.route.outputs.fresh == 'true'
         env:
           GOFLAGS: -mod=readonly
         run: |
@@ -291,6 +328,6 @@ jobs:
           go mod download
           go build ./...
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        if: steps.receive.outputs.ready != 'true'
+        if: steps.route.outputs.fresh == 'true'
         with:
           category: /language:${{ matrix.language }}
