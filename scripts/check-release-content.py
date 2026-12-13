@@ -331,7 +331,7 @@ def check_shipped(root, private, posts, version):
         problems.append(f"release {version}: the release post {release.rel} is still a draft")
     for post in found_posts:
         mentions = f"https://m7gtw.com/blog/{post.slug}/" in release.body
-        if version in ("0.1.8", "0.1.9"):
+        if version in ("0.1.8", "0.1.9", "0.1.10"):
             # The lab's post links must work on its own staging deployment.
             mentions = any(f"]({origin}/blog/{post.slug}/)" in release.body
                            for origin in ("", "https://m7gtw-gateway-staging.pages.dev"))

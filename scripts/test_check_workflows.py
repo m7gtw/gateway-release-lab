@@ -301,14 +301,11 @@ class PublicWorkflows(unittest.TestCase):
                                      "needs.scope.outputs.go != 'false' || needs.scope.outputs.js != 'false')")
                     if (name, job) == ("codeql.yml", "original"):
                         condition += (" && github.run_attempt == 1 && needs.scope.outputs.go == 'true' && "
-                                      "((github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main' && "
-                                      "github.event.pull_request.head.repo.full_name == github.repository && "
-                                      "(github.event.pull_request.head.ref == 'candidate-0.1.9-full' || startsWith(github.event.pull_request.head.ref, 'measure-backend-'))) || "
+                                      "(needs.scope.outputs.capture == 'true' || "
                                       "(github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected))")
                     if (name, job) == ("codeql.yml", "original-js"):
-                        condition += (" && github.run_attempt == 1 && github.event_name == 'pull_request' && "
-                                      "github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository && "
-                                      "(github.event.pull_request.head.ref == 'candidate-0.1.9-full' || startsWith(github.event.pull_request.head.ref, 'measure-backend-')) && needs.scope.outputs.go == 'true' && needs.scope.outputs.js == 'true'")
+                        condition += (" && needs.scope.outputs.capture == 'true' && needs.scope.outputs.go == 'true' && "
+                                      "needs.scope.outputs.js == 'true'")
                     self.assertIn("    if: ${{ " + condition + " }}", block, f"{name}: {job}")
 
     def test_codeql_originals_are_optional_and_analysis_is_required(self):
@@ -318,7 +315,9 @@ class PublicWorkflows(unittest.TestCase):
             self.assertNotIn("security-events: write", blocks[producer])
         consumer = blocks["analyze"]
         self.assertNotIn("\n    continue-on-error:", consumer)
-        self.assertIn("if: steps.receive.outputs.ready != 'true'", consumer)
+        self.assertIn("if: steps.route.outputs.fresh == 'true'", consumer)
+        self.assertIn('elif [[ "$INTERNAL_GO_CAPTURE" == true ]]; then', consumer)
+        self.assertIn("steps.upload.outcome == 'success'", consumer)
         self.assertIn("wait-for-processing: true", consumer)
 
     def test_only_the_release_jobs_hold_contents_write(self):
@@ -335,7 +334,7 @@ class PublicWorkflows(unittest.TestCase):
         version, evidence = release["version"], release["evidence"]
         self.assertNotIn("needs: version", evidence)
         for job in (version, evidence):
-            self.assertIn("github.repository == 'm7gtw/gateway-release-lab' && (github.ref == 'refs/tags/v0.1.7' || github.ref == 'refs/tags/v0.1.8' || github.ref == 'refs/tags/v0.1.9')", job)
+            self.assertIn("github.repository == 'm7gtw/gateway-release-lab' && (github.ref == 'refs/tags/v0.1.7' || github.ref == 'refs/tags/v0.1.8' || github.ref == 'refs/tags/v0.1.9' || github.ref == 'refs/tags/v0.1.10')", job)
             self.assertIn("fetch-depth: 0", job)
         self.assertLess(version.index("&check-tag-ancestry"), version.index("actions/setup-go"))
         self.assertLess(evidence.index("*check-tag-ancestry"), evidence.index("check-integrated-ci candidate"))
